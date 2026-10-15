@@ -1,10 +1,14 @@
 # EuRoC Configuration
 
+> Historical `main` code only; not the current v0.2 implementation.
+> Use the [V0.2 source and initialization documentation](https://github.com/yujiaran520/FW-VINS-FUSION/blob/V0.2/vins/docs/structureless_initialization.md).
+> The settings below describe the retired Gal(3) work retained in Git history, not v0.2.
+
 `euroc_mono_imu_config.yaml` and `euroc_stereo_imu_config.yaml` contain the
-parameters used by the current estimator. Review topic names and output paths
+parameters used by this historical estimator. Review topic names and output paths
 before running them against a ROS 2 EuRoC bag.
 
-In the in-progress v1.2 implementation, classic midpoint and Gal(3)
+In the historical v1.2 implementation, classic midpoint and Gal(3)
 preintegration both read `acc_n`, `gyr_n`, `acc_w`, and `gyr_w` as
 continuous-time densities. Each configuration must declare the semantics and
 the bias repropagation thresholds:

@@ -1,8 +1,8 @@
 # FWAF-VID Configuration
 
-> 本目录属于默认分支的 V1.2 示例，使用 `imu_noise_semantics` 标量密度与
-> 可选 Gal(3) 预积分。需要经典中点 V0.1 的六套**内联三轴标定**、1.0x 批处理
-> 和逐序列中文评价，请切换到 [`V0.1` 的配置与说明](https://github.com/yujiaran520/FW-VINS-FUSION/blob/V0.1/config/FWAF-VID/README.md)。
+> 本目录属于`main`保留的历史Gal(3)研究代码，不代表当前v0.2。
+> 当前版本请切换到 [`V0.2` 的配置与说明](https://github.com/yujiaran520/FW-VINS-FUSION/blob/V0.2/config/FWAF-VID/README.md)，
+> 其中包含六套内联三轴标定、默认关闭的四模式初始化和独立扑翼扩展。
 > 不要直接跨分支复制 IMU 噪声键或外参矩阵。
 
 This directory provides RealSense infrared camera and IMU calibration examples
