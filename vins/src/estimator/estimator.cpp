@@ -37,7 +37,8 @@ void Estimator::shutdown()
 void Estimator::clearState()
 {
     mProcess.lock();
-    if (diagnosticsFile.is_open())
+    std::lock_guard<std::mutex> propagationLock(mPropagate);
+    if (diagnosticsFile.is_open() || structurelessDiagnostics.is_open() || initializationEvents.is_open())
         ++diagnosticsSegment;
     std::lock_guard<std::mutex> trackerLock(mTracker);
     {
@@ -46,6 +47,9 @@ void Estimator::clearState()
             accBuf.pop();
         while(!gyrBuf.empty())
             gyrBuf.pop();
+        while(!rawImuBuf.empty()) rawImuBuf.pop();
+        imuLeft.reset(); flappingObserver.reset();lastMechanismTime=-1.;
+        intervalEndpoints.clear(); previousEndpoint=flapping::Endpoint();
         while(!featureBuf.empty())
             featureBuf.pop();
     }
@@ -71,6 +75,8 @@ void Estimator::clearState()
         Vs[i].setZero();
         Bas[i].setZero();
         Bgs[i].setZero();
+        flappingPreintegrations[i].reset();
+        std::fill(para_Flapping[i],para_Flapping[i]+12,0.);
         dt_buf[i].clear();
         linear_acceleration_buf[i].clear();
         angular_velocity_buf[i].clear();
@@ -95,6 +101,7 @@ void Estimator::clearState()
     frame_count = 0;
     solver_flag = INITIAL;
     initial_timestamp = 0;
+    for(auto &frame:all_image_frame) delete frame.second.pre_integration;
     all_image_frame.clear();
 
     if (tmp_pre_integration != nullptr)
@@ -111,6 +118,7 @@ void Estimator::clearState()
     tmp_pre_integration = nullptr;
     last_marginalization_info = nullptr;
     last_marginalization_parameter_blocks.clear();
+    flappingPriorSamples.clear();
 
     f_manager.clearState();
 
@@ -147,6 +155,19 @@ void Estimator::setParameter()
                            "features,solver_state,td,noise_is_density\n";
         diagnosticsFile << std::setprecision(17);
     }
+    // Record the same optimization timing/queue fields for both comparison branches.
+    if(DIAGNOSTICS && !flappingDiagnostics.is_open()) {
+        flappingDiagnostics.open(OUTPUT_FOLDER+"/flapping_diagnostics.csv");
+        if(!flappingDiagnostics)throw std::runtime_error("cannot open flapping diagnostics");
+        flappingDiagnostics<<"segment,image_time,frequency_hz,confidence,sample_period_s,preparation_ms,solver_ms,backend_ms,imu_backlog_s,feature_queue,explicit_samples,clipped_axes,coefficient_norm,solver_iterations,solver_usable,range_conflicts,flapping_enabled\n";
+        flappingDiagnostics<<std::setprecision(17);
+    }
+    if(DIAGNOSTICS && !backendFrameDiagnostics.is_open()) {
+        backendFrameDiagnostics.open(OUTPUT_FOLDER+"/backend_frame.csv");
+        if(!backendFrameDiagnostics)throw std::runtime_error("cannot open backend frame diagnostics");
+        backendFrameDiagnostics<<"segment,image_time,frame_ms,solver_state,accepted,imu_backlog_s,feature_queue,flapping_enabled\n";
+        backendFrameDiagnostics<<std::setprecision(17);
+    }
     {
         std::lock_guard<std::mutex> trackerLock(mTracker);
         featureTracker.readIntrinsicParameter(CAM_NAMES);
@@ -163,6 +184,10 @@ void Estimator::setParameter()
 
 void Estimator::changeSensorType(int use_imu, int use_stereo)
 {
+    if(structureless::options.enabled && (!use_imu || use_stereo)) {
+        ROS_WARN("Structureless initialization requires mono+IMU; sensor switch rejected");
+        return;
+    }
     bool restart = false;
     mProcess.lock();
     if(!use_imu && !use_stereo)
@@ -284,6 +309,10 @@ void Estimator::inputImage(double t, const cv::Mat &_img, const cv::Mat &_img1)
 void Estimator::inputIMU(double t, const Vector3d &linearAcceleration, const Vector3d &angularVelocity)
 {
     mBuf.lock();
+    flapping::V6 y,n; y<<linearAcceleration,angularVelocity; n<<ACC_N,GYR_N;
+    auto raw=flappingObserver.observe(t,y,n,IMU_NOISE_IS_DENSITY);
+    if(!raw) {mBuf.unlock();return;} // duplicate, reversed, or nonfinite timestamp/value
+    rawImuBuf.push(raw);
     accBuf.push(make_pair(t, linearAcceleration));
     gyrBuf.push(make_pair(t, angularVelocity));
     //printf("input imu with time %f \n", t);
@@ -292,8 +321,10 @@ void Estimator::inputIMU(double t, const Vector3d &linearAcceleration, const Vec
     if (solver_flag == NON_LINEAR)
     {
         mPropagate.lock();
-        fastPredictIMU(t, linearAcceleration, angularVelocity);
-        pubLatestOdometry(latest_P, latest_Q, latest_V, t);
+        if(solver_flag == NON_LINEAR) {
+            fastPredictIMU(t, linearAcceleration, angularVelocity);
+            pubLatestOdometry(latest_P, latest_Q, latest_V, t);
+        }
         mPropagate.unlock();
     }
 }
@@ -314,40 +345,29 @@ void Estimator::inputFeature(double t, const map<int, vector<pair<int, Eigen::Ma
 bool Estimator::getIMUInterval(double t0, double t1, vector<pair<double, Eigen::Vector3d>> &accVector, 
                                 vector<pair<double, Eigen::Vector3d>> &gyrVector)
 {
-    if(accBuf.empty())
-    {
-        printf("not receive imu\n");
-        return false;
+    using namespace flapping;
+    intervalEndpoints.clear();
+    if(rawImuBuf.empty() || t1>rawImuBuf.back()->time || (t0>=0. && t1<=t0))return false;
+    if(t0<0.)t0=rawImuBuf.front()->time;
+    if(t1<t0)return false;
+    auto pop=[&](){imuLeft=rawImuBuf.front();rawImuBuf.pop();accBuf.pop();gyrBuf.pop();};
+    while(!rawImuBuf.empty() && rawImuBuf.front()->time<=t0)pop();
+    Endpoint start;
+    if(imuLeft && imuLeft->time==t0) {imuLeft->boundary=true;start=endpoint(imuLeft);}
+    else if(imuLeft && !rawImuBuf.empty())start=interpolate(imuLeft,rawImuBuf.front(),t0);
+    else return false; // image precedes the first IMU: no invented initial measurement
+    intervalEndpoints.push_back(start);
+    while(!rawImuBuf.empty() && rawImuBuf.front()->time<t1) {
+        intervalEndpoints.push_back(endpoint(rawImuBuf.front()));pop();
     }
-    // printf("get imu from %f %f\n", t0, t1);
-    // printf("imu fornt time %f   imu end time %f\n", accBuf.front().first, accBuf.back().first);
-    if(t1 <= accBuf.back().first)
-    {
-        while (accBuf.front().first <= t0)
-        {
-            // std::cout << "t_imu: " << std::fixed << accBuf.front().first << "  t_0: " << std::fixed << t0 << "   gyr_buf size: " << gyrBuf.size() << std::endl;
-            // std::cout << "1) acc pop" << std::endl;
-            accBuf.pop();
-            // std::cout << "1) gyr pop" << std::endl;
-            gyrBuf.pop();
-        }
-        while (accBuf.front().first < t1)
-        {
-            accVector.push_back(accBuf.front());
-            // std::cout << "2) acc pop" << std::endl;
-            accBuf.pop();
-            gyrVector.push_back(gyrBuf.front());
-            // std::cout << "2) gyr pop" << std::endl;
-            gyrBuf.pop();
-        }
-        accVector.push_back(accBuf.front());
-        gyrVector.push_back(gyrBuf.front());
+    if(t1>t0) {
+        if(rawImuBuf.empty())return false;
+        if(rawImuBuf.front()->time==t1) {rawImuBuf.front()->boundary=true;intervalEndpoints.push_back(endpoint(rawImuBuf.front()));}
+        else intervalEndpoints.push_back(interpolate(imuLeft,rawImuBuf.front(),t1));
     }
-    else
-    {
-        printf("wait for imu\n");
-        return false;
-    }
+    if(flapping::options.enabled)flappingObserver.update();
+    intervalProfile=flappingObserver.profile();
+    for(const auto&e:intervalEndpoints) {const V6 y=e.measured();accVector.emplace_back(e.time,y.head<3>());gyrVector.emplace_back(e.time,y.tail<3>());}
     return true;
 }
 
@@ -402,17 +422,31 @@ void Estimator::processMeasurements()
                 mProcess.unlock();
                 return;
             }
-            // cout << "2" << endl;
+            // Excludes IMU availability waiting; includes extraction, propagation,
+            // initialization/optimization/marginalization and result publication.
+            const auto frameStart=std::chrono::steady_clock::now();
+            const double frameImuTime=curTime;
             mBuf.lock();
             if(USE_IMU)
             {
                 // cout << "2-1)" << endl;
-                getIMUInterval(prevTime, curTime, accVector, gyrVector);
+                if(!getIMUInterval(prevTime, curTime, accVector, gyrVector)) {
+                    featureBuf.pop(); mBuf.unlock(); mProcess.unlock();
+                    if(!MULTIPLE_THREAD)return;
+                    continue;
+                }
                 // cout << "2-2)" << endl;
             }
 
             featureBuf.pop();
             mBuf.unlock();
+            auto writeBackendFrame=[&](bool accepted){if(backendFrameDiagnostics.is_open()) {
+                const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-frameStart).count();
+                double backlog=0.;size_t queued=0;
+                {std::lock_guard<std::mutex>lock(mBuf);if(!accBuf.empty())backlog=std::max(0.,accBuf.back().first-frameImuTime);queued=featureBuf.size();}
+                backendFrameDiagnostics<<diagnosticsSegment<<','<<feature.first<<','<<ms<<','<<(solver_flag==NON_LINEAR)<<','<<accepted<<','<<backlog<<','<<queued<<','<<flapping::options.enabled<<'\n';
+                backendFrameDiagnostics.flush();
+            }};
 
             // cout << "3" << endl;
             if(USE_IMU)
@@ -421,13 +455,8 @@ void Estimator::processMeasurements()
                     initFirstIMUPose(accVector);
                 for(size_t i = 0; i < accVector.size(); i++)
                 {
-                    double dt;
-                    if(i == 0)
-                        dt = accVector[i].first - prevTime;
-                    else if (i == accVector.size() - 1)
-                        dt = curTime - accVector[i - 1].first;
-                    else
-                        dt = accVector[i].first - accVector[i - 1].first;
+                    const double dt=i==0 ? 0. : accVector[i].first-accVector[i-1].first;
+                    activeEndpoint=intervalEndpoints[i];
                     processIMU(accVector[i].first, dt, accVector[i].second, gyrVector[i].second);
                 }
             }
@@ -468,6 +497,7 @@ void Estimator::processMeasurements()
             }
             if (!processImage(feature.second, feature.first))
             {
+                writeBackendFrame(false);
                 mProcess.unlock();
                 continue;
             }
@@ -505,6 +535,7 @@ void Estimator::processMeasurements()
             pubKeyframe(*this);
             // cout << "5-5" << endl;
             pubTF(*this, header);
+            writeBackendFrame(true);
             // cout << "5-6" << endl;
             // cout << "6" << endl;
 
@@ -560,6 +591,11 @@ void Estimator::processIMU(double t, double dt, const Vector3d &linear_accelerat
         acc_0 = linear_acceleration;
         gyr_0 = angular_velocity;
     }
+    if(dt<=0.) {
+        acc_0=linear_acceleration;gyr_0=angular_velocity;previousEndpoint=activeEndpoint;
+        if(!pre_integrations[frame_count])pre_integrations[frame_count]=new IntegrationBase{acc_0,gyr_0,Bas[frame_count],Bgs[frame_count]};
+        return;
+    }
 
     if (!pre_integrations[frame_count])
     {
@@ -567,6 +603,10 @@ void Estimator::processIMU(double t, double dt, const Vector3d &linear_accelerat
     }
     if (frame_count != 0)
     {
+        if(flapping::options.enabled) {
+            if(!flappingPreintegrations[frame_count])flappingPreintegrations[frame_count]=std::make_shared<flapping::Preintegration>(previousEndpoint,intervalProfile,Bas[frame_count-1],Bgs[frame_count-1],Eigen::Map<const flapping::V12>(para_Flapping[frame_count-1]));
+            flappingPreintegrations[frame_count]->append(activeEndpoint);
+        }
         pre_integrations[frame_count]->push_back(dt, linear_acceleration, angular_velocity);
         //if(solver_flag != NON_LINEAR)
             tmp_pre_integration->push_back(dt, linear_acceleration, angular_velocity);
@@ -576,20 +616,33 @@ void Estimator::processIMU(double t, double dt, const Vector3d &linear_accelerat
         angular_velocity_buf[frame_count].push_back(angular_velocity);
 
         int j = frame_count;         
-        Vector3d un_acc_0 = Rs[j] * (acc_0 - Bas[j]) - g;
-        Vector3d un_gyr = 0.5 * (gyr_0 + angular_velocity) - Bgs[j];
-        Rs[j] *= Utility::deltaQ(un_gyr * dt).toRotationMatrix();
-        Vector3d un_acc_1 = Rs[j] * (linear_acceleration - Bas[j]) - g;
+        Vector3d f0=acc_0-Bas[j],f1=linear_acceleration-Bas[j];
+        Vector3d w0=gyr_0-Bgs[j],w1=angular_velocity-Bgs[j];
+        if(flapping::options.enabled) {
+            const auto pre=flappingPreintegrations[frame_count];
+            const auto z=Eigen::Map<const flapping::V12>(para_Flapping[frame_count-1]);
+            const flapping::V6 u0=pre->input(previousEndpoint,z),u1=pre->input(activeEndpoint,z);
+            f0=u0.head<3>();f1=u1.head<3>();w0=u0.tail<3>();w1=u1.tail<3>();
+        }
+        Vector3d un_acc_0 = Rs[j] * f0 - g;
+        Vector3d un_gyr = 0.5 * (w0+w1);
+        Rs[j] *= flapping::exp(un_gyr * dt).toRotationMatrix();
+        Vector3d un_acc_1 = Rs[j] * f1 - g;
         Vector3d un_acc = 0.5 * (un_acc_0 + un_acc_1);
         Ps[j] += dt * Vs[j] + 0.5 * dt * dt * un_acc;
         Vs[j] += dt * un_acc;
     }
     acc_0 = linear_acceleration;
     gyr_0 = angular_velocity; 
+    previousEndpoint=activeEndpoint;
 }
 
 bool Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<double, 7, 1>>>> &image, const double header)
 {
+    if(flapping::options.enabled && frame_count>0 && flappingPreintegrations[frame_count]) {
+        Eigen::Map<flapping::V12> current(para_Flapping[frame_count]);
+        current=flapping::coefficientTransition(flappingPreintegrations[frame_count]->profile.frequency,flappingPreintegrations[frame_count]->duration())*Eigen::Map<const flapping::V12>(para_Flapping[frame_count-1]);
+    }
 
 
     cout << std::fixed << header << endl;
@@ -607,6 +660,9 @@ bool Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
         //printf("non-keyframe\n");
     }
 
+    // Bounded one-image intervals: avoid deleting an intermediate coefficient state
+    // and then re-adding its measurements through a merged interval.
+    if((flapping::options.enabled || ABLATION_FORCE_OLDEST) && USE_IMU)marginalization_flag=MARGIN_OLD;
     ROS_DEBUG("%s", marginalization_flag ? "Non-keyframe" : "Keyframe");
     ROS_DEBUG("Solving %d", frame_count);
     ROS_DEBUG("number of feature: %d", f_manager.getFeatureCount());
@@ -636,6 +692,11 @@ bool Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     }
 
 
+    // Optional read-only exhaustive dataset capture, in BOTH experimental groups.
+    // Offline comparison uses only the off-group reference windows and never GT.
+    const char *capture_windows=std::getenv("VINS_INITIALIZATION_CAPTURE_WINDOWS");
+    if(capture_windows && std::string(capture_windows)=="1" && DIAGNOSTICS && USE_IMU && !STEREO && frame_count==WINDOW_SIZE)
+        writeInitializationInput(true);
     if (solver_flag == INITIAL)
     {
         // monocular + IMU initilization
@@ -646,14 +707,23 @@ bool Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
                 bool result = false;
                 if(ESTIMATE_EXTRINSIC != 2 && (header - initial_timestamp) > 0.1)
                 {
-                    result = initialStructure();
+                    ++initializationAttempt;
+                    writeInitializationInput();
+                    initializationReason="unclassified";
+                    TicToc initializer_timer;
+                    result = structureless::options.enabled ? initialStructureless() : initialStructure();
+                    const double initializer_ms=initializer_timer.toc();
+                    writeInitializationEvent("initializer",result,initializer_ms);
                     initial_timestamp = header;   
                 }
                 if(result)
                 {
+                    writeInitialSeed();
+                    TicToc handoff_timer;
                     optimization();
                     updateLatestStates();
                     solver_flag = NON_LINEAR;
+                    writeInitializationEvent("handoff",true,handoff_timer.toc());
                     slideWindow();
                     ROS_INFO("Initialization finish!");
                 }
@@ -716,6 +786,8 @@ bool Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
             Rs[frame_count] = Rs[prev_frame];
             Bas[frame_count] = Bas[prev_frame];
             Bgs[frame_count] = Bgs[prev_frame];
+            Eigen::Map<flapping::V12> next(para_Flapping[frame_count]);
+            next=Eigen::Map<const flapping::V12>(para_Flapping[prev_frame]);
         }
 
     }
@@ -824,6 +896,7 @@ bool Estimator::initialStructure()
     int l;
     if (!relativePose(relative_R, relative_T, l))
     {
+        initializationReason="sfm_features_or_parallax";
         ROS_INFO("Not enough features or parallax; Move device around");
         return false;
     }
@@ -833,6 +906,7 @@ bool Estimator::initialStructure()
               sfm_f, sfm_tracked_points))
     {
         ROS_DEBUG("global SFM failed!");
+        initializationReason="sfm_construction";
         marginalization_flag = MARGIN_OLD;
         return false;
     }
@@ -886,12 +960,14 @@ bool Estimator::initialStructure()
         cv::Mat K = (cv::Mat_<double>(3, 3) << 1, 0, 0, 0, 1, 0, 0, 0, 1);     
         if(pts_3_vector.size() < 6)
         {
+            initializationReason="sfm_pnp_points";
             cout << "pts_3_vector size " << pts_3_vector.size() << endl;
             ROS_DEBUG("Not enough points for solve pnp !");
             return false;
         }
         if (! cv::solvePnP(pts_3_vector, pts_2_vector, K, D, rvec, t, 1))
         {
+            initializationReason="sfm_pnp_solve";
             ROS_DEBUG("solve pnp fail!");
             return false;
         }
@@ -905,11 +981,14 @@ bool Estimator::initialStructure()
         frame_it->second.R = R_pnp * RIC[0].transpose();
         frame_it->second.T = T_pnp;
     }
-    if (visualInitialAlign())
+    if (visualInitialAlign()) {
+        initializationReason="accepted";
         return true;
+    }
     else
     {
         ROS_INFO("misalign visual structure with IMU");
+        initializationReason="visual_imu_alignment";
         return false;
     }
 
@@ -1200,6 +1279,9 @@ void Estimator::optimization()
 {
     TicToc t_whole, t_prepare;
     vector2double();
+    TicToc flapPreparation;
+    if(flapping::options.enabled && USE_IMU)prepareFlapping();
+    const double flapPreparationMs=flapPreparation.toc();
 
     ceres::Problem problem;
     ceres::LossFunction *loss_function;
@@ -1213,6 +1295,7 @@ void Estimator::optimization()
         problem.AddParameterBlock(para_Pose[i], SIZE_POSE, local_parameterization);
         if(USE_IMU)
             problem.AddParameterBlock(para_SpeedBias[i], SIZE_SPEEDBIAS);
+        if(USE_IMU && flapping::options.enabled)problem.AddParameterBlock(para_Flapping[i],12);
     }
     if(!USE_IMU)
         problem.SetParameterBlockConstant(para_Pose[0]);
@@ -1246,6 +1329,8 @@ void Estimator::optimization()
     }
     if(USE_IMU)
     {
+        if(flapping::options.enabled)addFlappingFactors(problem);
+        else
         for (int i = 0; i < frame_count; i++)
         {
             int j = i + 1;
@@ -1321,18 +1406,34 @@ void Estimator::optimization()
         options.max_solver_time_in_seconds = SOLVER_TIME * 4.0 / 5.0;
     else
         options.max_solver_time_in_seconds = SOLVER_TIME;
+    const double factorBuildMs=t_whole.toc();
     TicToc t_solver;
     ceres::Solver::Summary summary;
     ceres::Solve(options, &problem, &summary);
+    const double flapSolverMs=t_solver.toc();
+    auto writeFlappingDiagnostics=[&](){if(flappingDiagnostics.is_open()) {
+        double backlog=0.;size_t queued=0;
+        {std::lock_guard<std::mutex>lock(mBuf);if(!accBuf.empty())backlog=std::max(0.,accBuf.back().first-curTime);queued=featureBuf.size();}
+        int explicitSamples=0,clippedAxes=0;
+        std::set<double*>unique;
+        for(int j=1;j<=frame_count;++j)if(flappingPreintegrations[j])for(auto&r:flappingPreintegrations[j]->explicit_samples)if(unique.insert(r->latent_correction).second) {
+            ++explicitSamples;for(int s:r->clipped)clippedAxes+=(s!=0);
+        }
+        flappingDiagnostics<<diagnosticsSegment<<','<<Headers[frame_count]<<','<<intervalProfile.frequency<<','<<intervalProfile.confidence<<','<<intervalProfile.period<<','<<flapPreparationMs<<','<<flapSolverMs<<','<<t_whole.toc()<<',';
+        flappingDiagnostics<<backlog<<','<<queued<<','<<explicitSamples<<','<<clippedAxes<<','<<Eigen::Map<const flapping::V12>(para_Flapping[frame_count]).norm()<<','<<summary.iterations.size()<<','<<summary.IsSolutionUsable()<<','<<intervalProfile.range_conflicts<<','<<flapping::options.enabled<<'\n';
+        flappingDiagnostics.flush();
+    }};
     //cout << summary.BriefReport() << endl;
     ROS_DEBUG("Iterations : %d", static_cast<int>(summary.iterations.size()));
     //printf("solver costs: %f \n", t_solver.toc());
 
     double2vector();
+    // Evaluate diagnostics before replacing/deleting the old marginalization prior.
+    writeMechanismDiagnostics(problem,summary,factorBuildMs,flapSolverMs,t_whole.toc());
     //printf("frame_count: %d \n", frame_count);
 
     if(frame_count < WINDOW_SIZE)
-        return;
+        {writeFlappingDiagnostics();return;}
     
     TicToc t_whole_marginalization;
     if (marginalization_flag == MARGIN_OLD)
@@ -1345,8 +1446,15 @@ void Estimator::optimization()
             vector<int> drop_set;
             for (int i = 0; i < static_cast<int>(last_marginalization_parameter_blocks.size()); i++)
             {
+                bool dropRaw=false;
+                if(flapping::options.enabled)for(auto&r:flappingPriorSamples)if(r->latent_correction==last_marginalization_parameter_blocks[i]) {
+                    bool survives=false;
+                    for(int k=2;k<=frame_count;++k)if(flappingPreintegrations[k])for(auto&s:flappingPreintegrations[k]->explicit_samples)survives|=(s==r);
+                    dropRaw=!survives;
+                }
                 if (last_marginalization_parameter_blocks[i] == para_Pose[0] ||
-                    last_marginalization_parameter_blocks[i] == para_SpeedBias[0])
+                    last_marginalization_parameter_blocks[i] == para_SpeedBias[0] ||
+                    (flapping::options.enabled && last_marginalization_parameter_blocks[i]==para_Flapping[0]) || dropRaw)
                     drop_set.push_back(i);
             }
             // construct new marginlization_factor
@@ -1359,7 +1467,8 @@ void Estimator::optimization()
 
         if(USE_IMU)
         {
-            if (pre_integrations[1]->sum_dt < 10.0)
+            if(flapping::options.enabled)marginalizeFlapping(marginalization_info);
+            else if (pre_integrations[1]->sum_dt < 10.0)
             {
                 IMUFactor* imu_factor = new IMUFactor(pre_integrations[1]);
                 ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(imu_factor, NULL,
@@ -1443,6 +1552,7 @@ void Estimator::optimization()
             addr_shift[reinterpret_cast<long>(para_Ex_Pose[i])] = para_Ex_Pose[i];
 
         addr_shift[reinterpret_cast<long>(para_Td[0])] = para_Td[0];
+        if(flapping::options.enabled)shiftFlappingAddresses(addr_shift);
 
         vector<double *> parameter_blocks = marginalization_info->getParameterBlocks(addr_shift);
 
@@ -1453,6 +1563,7 @@ void Estimator::optimization()
         }
         last_marginalization_info = marginalization_info;
         last_marginalization_parameter_blocks = parameter_blocks;
+        if(flapping::options.enabled)retainFlappingPrior();
         
     }
     else
@@ -1528,6 +1639,7 @@ void Estimator::optimization()
     }
     //printf("whole marginalization costs: %f \n", t_whole_marginalization.toc());
     //printf("whole time for ceres: %f \n", t_whole.toc());
+    writeFlappingDiagnostics();
 }
 
 void Estimator::slideWindow()
@@ -1556,6 +1668,8 @@ void Estimator::slideWindow()
                     Vs[i].swap(Vs[i + 1]);
                     Bas[i].swap(Bas[i + 1]);
                     Bgs[i].swap(Bgs[i + 1]);
+                    std::swap(flappingPreintegrations[i],flappingPreintegrations[i+1]);
+                    for(int a=0;a<12;++a)std::swap(para_Flapping[i][a],para_Flapping[i+1][a]);
                 }
             }
             Headers[WINDOW_SIZE] = Headers[WINDOW_SIZE - 1];
@@ -1567,6 +1681,9 @@ void Estimator::slideWindow()
                 Vs[WINDOW_SIZE] = Vs[WINDOW_SIZE - 1];
                 Bas[WINDOW_SIZE] = Bas[WINDOW_SIZE - 1];
                 Bgs[WINDOW_SIZE] = Bgs[WINDOW_SIZE - 1];
+                flappingPreintegrations[WINDOW_SIZE].reset();
+                Eigen::Map<flapping::V12> next(para_Flapping[WINDOW_SIZE]);
+                next=Eigen::Map<const flapping::V12>(para_Flapping[WINDOW_SIZE-1]);
 
                 delete pre_integrations[WINDOW_SIZE];
                 pre_integrations[WINDOW_SIZE] = nullptr;
@@ -1581,9 +1698,12 @@ void Estimator::slideWindow()
             {
                 map<double, ImageFrame>::iterator it_0;
                 it_0 = all_image_frame.find(t_0);
-                delete it_0->second.pre_integration;
-                it_0->second.pre_integration = nullptr;
-                all_image_frame.erase(all_image_frame.begin(), it_0);
+                if(it_0!=all_image_frame.end()) {
+                    for(auto it=all_image_frame.begin();it!=it_0;++it)delete it->second.pre_integration;
+                    delete it_0->second.pre_integration;
+                    it_0->second.pre_integration = nullptr;
+                    all_image_frame.erase(all_image_frame.begin(), it_0);
+                }
             }
             slideWindowOld();
         }
@@ -1779,10 +1899,15 @@ void Estimator::outliersRejection(set<int> &removeIndex)
 void Estimator::fastPredictIMU(double t, Eigen::Vector3d linear_acceleration, Eigen::Vector3d angular_velocity)
 {
     double dt = t - latest_time;
+    if(!(dt>0.) || !std::isfinite(dt))return;
+    if(flapping::options.enabled) {
+        const flapping::V6 c=flapping::basis(latestFlappingFrequencyHz,t-latestFlappingReferenceTime)*latestFlappingCoefficients;
+        linear_acceleration-=c.head<3>();angular_velocity-=c.tail<3>();
+    }
     latest_time = t;
     Eigen::Vector3d un_acc_0 = latest_Q * (latest_acc_0 - latest_Ba) - g;
     Eigen::Vector3d un_gyr = 0.5 * (latest_gyr_0 + angular_velocity) - latest_Bg;
-    latest_Q = latest_Q * Utility::deltaQ(un_gyr * dt);
+    latest_Q = (latest_Q * flapping::exp(un_gyr * dt)).normalized();
     Eigen::Vector3d un_acc_1 = latest_Q * (linear_acceleration - latest_Ba) - g;
     Eigen::Vector3d un_acc = 0.5 * (un_acc_0 + un_acc_1);
     latest_P = latest_P + dt * latest_V + 0.5 * dt * dt * un_acc;
@@ -1795,6 +1920,9 @@ void Estimator::updateLatestStates()
 {
     mPropagate.lock();
     latest_time = Headers[frame_count] + td;
+    latestFlappingReferenceTime=latest_time;
+    latestFlappingCoefficients=Eigen::Map<const flapping::V12>(para_Flapping[frame_count]);
+    latestFlappingFrequencyHz=flappingPreintegrations[frame_count-1] ? flappingPreintegrations[frame_count-1]->profile.frequency : 0.;
     latest_P = Ps[frame_count];
     latest_Q = Rs[frame_count];
     latest_V = Vs[frame_count];
@@ -1802,6 +1930,10 @@ void Estimator::updateLatestStates()
     latest_Bg = Bgs[frame_count];
     latest_acc_0 = acc_0;
     latest_gyr_0 = gyr_0;
+    if(flapping::options.enabled) {
+        const flapping::V6 c=flapping::basis(latestFlappingFrequencyHz,0.)*latestFlappingCoefficients;
+        latest_acc_0-=c.head<3>();latest_gyr_0-=c.tail<3>();
+    }
     mBuf.lock();
     queue<pair<double, Eigen::Vector3d>> tmp_accBuf = accBuf;
     queue<pair<double, Eigen::Vector3d>> tmp_gyrBuf = gyrBuf;

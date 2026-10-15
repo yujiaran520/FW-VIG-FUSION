@@ -22,6 +22,7 @@ bool PoseLocalParameterization::Plus(const double *x, const double *delta, doubl
     Eigen::Map<Eigen::Quaterniond> q(x_plus_delta + 3);
 
     p = _p + dp;
+    // Right-multiplicative body-frame rotation perturbation; quaternion storage is xyzw.
     q = (_q * dq).normalized();
 
     return true;
@@ -29,6 +30,9 @@ bool PoseLocalParameterization::Plus(const double *x, const double *delta, doubl
 bool PoseLocalParameterization::ComputeJacobian(const double *x, double *jacobian) const
 {
     Eigen::Map<Eigen::Matrix<double, 7, 6, Eigen::RowMajor>> j(jacobian);
+    // VINS convention: this is NOT the true ambient derivative of quaternion Plus.
+    // Analytic factors store right-tangent derivatives in their first six columns.
+    // New autodiff factors must convert their quaternion derivative to that convention.
     j.topRows<6>().setIdentity();
     j.bottomRows<1>().setZero();
 

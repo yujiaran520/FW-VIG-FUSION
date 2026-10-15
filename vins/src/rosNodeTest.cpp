@@ -245,9 +245,9 @@ int main(int argc, char **argv)
 
     if(argc != 2)
     {
-        printf("please intput: rosrun vins vins_node [config file] \n"
-               "for example: rosrun vins vins_node "
-               "~/catkin_ws/src/VINS-Fusion/config/euroc/euroc_stereo_imu_config.yaml \n");
+        printf("Usage: ros2 run vins vins_node <config.yaml>\n"
+               "Example (from the workspace): ros2 run vins vins_node "
+               "src/VINS-Fusion-ROS2-Humble/config/FWAF-VID/d435i_imu_mono.yaml\n");
         return 1;
     }
 

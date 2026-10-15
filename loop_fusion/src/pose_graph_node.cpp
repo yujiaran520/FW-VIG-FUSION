@@ -21,6 +21,8 @@
 #include <std_msgs/msg/bool.hpp>
 #include <cv_bridge/cv_bridge.h>
 #include <iostream>
+#include <cstdlib>
+#include <iomanip>
 // #include <ros/package.h>
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <mutex>
@@ -35,7 +37,8 @@
 #include "utility/CameraPoseVisualization.h"
 // #include "camodocal/camera_models/CameraFactory.h"
 #include "parameters.h"
-#define SKIP_FIRST_CNT 10
+#include "loop_options.h"
+#include "loop_gpu.h"
 using namespace std;
 
 queue<sensor_msgs::msg::Image::ConstPtr> image_buf;
@@ -72,6 +75,7 @@ rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr pub_odometry_rect;
 std::string BRIEF_PATTERN_FILE;
 std::string POSE_GRAPH_SAVE_PATH;
 std::string VINS_RESULT_PATH;
+std::ofstream evaluation_frames;
 CameraPoseVisualization cameraposevisual(1, 0, 0, 1);
 Eigen::Vector3d last_t(-100, -100, -100);
 double last_image_time = -1;
@@ -250,7 +254,7 @@ void extrinsic_callback(const nav_msgs::msg::Odometry::SharedPtr pose_msg)
 
 void process()
 {
-    while (true)
+    while (rclcpp::ok())
     {
         sensor_msgs::msg::Image::ConstPtr image_msg = NULL;
         sensor_msgs::msg::PointCloud::ConstPtr point_msg = NULL;
@@ -302,7 +306,7 @@ void process()
             //printf(" point time %f \n", point_msg->header.stamp.sec);
             //printf(" image time %f \n", image_msg->header.stamp.sec);
             // skip fisrt few
-            if (skip_first_cnt < SKIP_FIRST_CNT)
+            if (skip_first_cnt < loop_closure::options.skip_first_keyframes)
             {
                 skip_first_cnt++;
                 continue;
@@ -372,12 +376,20 @@ void process()
                     //printf("u %f, v %f \n", p_2d_uv.x, p_2d_uv.y);
                 }
 
+                TicToc evaluation_timer;
                 KeyFrame* keyframe = new KeyFrame(pose_msg->header.stamp.sec + pose_msg->header.stamp.nanosec * (1e-9), frame_index, T, R, image,
                                    point_3d, point_2d_uv, point_2d_normal, point_id, sequence);   
                 m_process.lock();
                 start_flag = 1;
                 posegraph.addKeyFrame(keyframe, 1);
                 m_process.unlock();
+                if (evaluation_frames.is_open()) {
+                    size_t image_queue, pose_queue;
+                    { std::lock_guard<std::mutex> lock(m_buf); image_queue=image_buf.size(); pose_queue=pose_buf.size(); }
+                    evaluation_frames << frame_index << ',' << keyframe->time_stamp << ',' << evaluation_timer.toc()
+                        << ',' << image_queue << ',' << pose_queue << '\n';
+                    evaluation_frames.flush();
+                }
                 frame_index++;
                 last_t = T;
             }
@@ -425,7 +437,7 @@ int main(int argc, char **argv)
         printf("please intput: rosrun loop_fusion loop_fusion_node [config file] \n"
                "for example: rosrun loop_fusion loop_fusion_node "
                "/home/tony-ws1/catkin_ws/src/VINS-Fusion/config/euroc/euroc_stereo_imu_config.yaml \n");
-        return 0;
+        posegraph.releasePublishers();rclcpp::shutdown();return 2;
     }
     
     string config_file = argv[1];
@@ -435,7 +447,25 @@ int main(int argc, char **argv)
     if(!fsSettings.isOpened())
     {
         std::cerr << "ERROR: Wrong path to settings" << std::endl;
+        posegraph.releasePublishers(); rclcpp::shutdown(); return 2;
     }
+
+    try {
+        loop_closure::options=loop_closure::readOptions(fsSettings);
+        if(const char *prefix=std::getenv("FW_LOOP_VINS_TOPIC_PREFIX")) {
+            loop_closure::options.vins_topic_prefix=prefix;
+            loop_closure::options.validate();
+        }
+        if (!loop_closure::options.enabled) {
+            std::cout << "loop_closure_enabled=0: loop node disabled; VIO is unaffected\n";
+            posegraph.releasePublishers();rclcpp::shutdown();return 0;
+        }
+        if (loop_closure::options.gpu_brief || loop_closure::options.gpu_matching) loop_closure::checkCuda();
+    } catch (const std::exception &error) {
+        std::cerr << "Loop configuration error: " << error.what() << '\n';
+        posegraph.releasePublishers();rclcpp::shutdown();return 2;
+    }
+    SKIP_CNT=loop_closure::options.skip_keyframes; SKIP_DIS=loop_closure::options.skip_distance_m;
 
     cameraposevisual.setScale(0.1);
     cameraposevisual.setLineWidth(0.01);
@@ -450,12 +480,23 @@ int main(int argc, char **argv)
 
     // referred from: https://answers.ros.org/question/288501/ros2-equivalent-of-rospackagegetpath/
     std::string pkg_path = ament_index_cpp::get_package_share_directory("loop_fusion");
-    string vocabulary_file = pkg_path + "/../support_files/brief_k10L6.bin";
+    string vocabulary_file;
+    try {
+        vocabulary_file=loop_closure::resolveFile(loop_closure::options.vocabulary_file,config_file,
+                                                pkg_path+"/../support_files/brief_k10L6.bin");
+        BRIEF_PATTERN_FILE=loop_closure::resolveFile(loop_closure::options.brief_pattern_file,config_file,
+                                                   pkg_path+"/../support_files/brief_pattern.yml");
+        BriefExtractor validate_pattern(BRIEF_PATTERN_FILE);
+    } catch (const std::exception &error) {
+        std::cerr << "Loop resource error: " << error.what() << '\n';
+        posegraph.releasePublishers();rclcpp::shutdown();return 2;
+    }
     cout << "vocabulary_file" << vocabulary_file << endl;
     posegraph.loadVocabulary(vocabulary_file);
 
-    BRIEF_PATTERN_FILE = pkg_path + "/../support_files/brief_pattern.yml";
     cout << "BRIEF_PATTERN_FILE" << BRIEF_PATTERN_FILE << endl;
+    std::cout << "Loop acceleration: CUDA compiled=" << loop_closure::cudaCompiled()
+              << " BRIEF=" << loop_closure::options.gpu_brief << " matching=" << loop_closure::options.gpu_matching << '\n';
 
     int pn = config_file.find_last_of('/');
     std::string configPath = config_file.substr(0, pn);
@@ -494,12 +535,27 @@ int main(int argc, char **argv)
         load_flag = 1;
     }
 
-    auto sub_vio          = n->create_subscription<nav_msgs::msg::Odometry>("/vins_estimator/odometry", rclcpp::QoS(rclcpp::KeepLast(2000)), vio_callback);
+    const char *evaluation_dir = std::getenv("FW_LOOP_EVALUATION_DIR");
+    // VINS_RESULT_PATH already includes /vio_loop.csv; diagnostic directory is the parent.
+    const std::string configured_diagnostics=VINS_RESULT_PATH.substr(0,VINS_RESULT_PATH.find_last_of('/'));
+    if (!evaluation_dir && loop_closure::options.diagnostics) evaluation_dir=configured_diagnostics.c_str();
+    if (evaluation_dir) {
+        posegraph.startEvaluation(evaluation_dir);
+        evaluation_frames.open(std::string(evaluation_dir)+"/loop_frame.csv");
+        if (!evaluation_frames) throw std::runtime_error("Cannot create loop frame diagnostics");
+        evaluation_frames << "index,image_time,frame_ms,image_queue,pose_queue\n" << std::setprecision(17);
+    }
+    // The workspace estimator publishes relative topics without a namespace.
+    // Default stays upstream-compatible; evaluation selects the actual prefix explicitly.
+    const char *prefix_env = std::getenv("FW_LOOP_VINS_TOPIC_PREFIX");
+    const std::string prefix = prefix_env ? prefix_env : loop_closure::options.vins_topic_prefix;
+
+    auto sub_vio          = n->create_subscription<nav_msgs::msg::Odometry>(prefix+"/odometry", rclcpp::QoS(rclcpp::KeepLast(2000)), vio_callback);
     auto sub_image        = n->create_subscription<sensor_msgs::msg::Image>(IMAGE_TOPIC, rclcpp::QoS(rclcpp::KeepLast(2000)), image_callback);
-    auto sub_pose         = n->create_subscription<nav_msgs::msg::Odometry>("/vins_estimator/keyframe_pose", rclcpp::QoS(rclcpp::KeepLast(2000)), pose_callback);
-    auto sub_extrinsic    = n->create_subscription<nav_msgs::msg::Odometry>("/vins_estimator/extrinsic", rclcpp::QoS(rclcpp::KeepLast(2000)), extrinsic_callback);
-    auto sub_point        = n->create_subscription<sensor_msgs::msg::PointCloud>("/vins_estimator/keyframe_point", rclcpp::QoS(rclcpp::KeepLast(2000)), point_callback);
-    auto sub_margin_point = n->create_subscription<sensor_msgs::msg::PointCloud>("/vins_estimator/margin_cloud", rclcpp::QoS(rclcpp::KeepLast(2000)), margin_point_callback);
+    auto sub_pose         = n->create_subscription<nav_msgs::msg::Odometry>(prefix+"/keyframe_pose", rclcpp::QoS(rclcpp::KeepLast(2000)), pose_callback);
+    auto sub_extrinsic    = n->create_subscription<nav_msgs::msg::Odometry>(prefix+"/extrinsic", rclcpp::QoS(rclcpp::KeepLast(2000)), extrinsic_callback);
+    auto sub_point        = n->create_subscription<sensor_msgs::msg::PointCloud>(prefix+"/keyframe_point", rclcpp::QoS(rclcpp::KeepLast(2000)), point_callback);
+    auto sub_margin_point = n->create_subscription<sensor_msgs::msg::PointCloud>(prefix+"/margin_cloud", rclcpp::QoS(rclcpp::KeepLast(2000)), margin_point_callback);
 
 
     pub_match_img          = n->create_publisher<sensor_msgs::msg::Image>("match_image", 1000);
@@ -512,9 +568,16 @@ int main(int argc, char **argv)
     std::thread keyboard_command_process;
 
     measurement_process = std::thread(process);
-    keyboard_command_process = std::thread(command);
+    if (!evaluation_dir) keyboard_command_process = std::thread(command);
     
     rclcpp::spin(n);
+
+    if (measurement_process.joinable()) measurement_process.join();
+    posegraph.stopAndExportEvaluation();
+    posegraph.releasePublishers();
+    pub_match_img.reset(); pub_camera_pose_visual.reset(); pub_point_cloud.reset();
+    pub_margin_cloud.reset(); pub_odometry_rect.reset();
+    if (keyboard_command_process.joinable()) keyboard_command_process.detach();
 
     return 0;
 }

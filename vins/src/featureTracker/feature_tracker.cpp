@@ -303,6 +303,8 @@ map<int, vector<pair<int, Eigen::Matrix<double, 7, 1>>>> FeatureTracker::trackIm
 
     if (1)
     {
+        // Fundamental-matrix rejection is disabled here; F_THRESHOLD is inactive
+        // in this tracking path. Configured flow-back checks and backend rejection remain.
         //rejectWithF();
         ROS_DEBUG("set mask begins");
         TicToc t_m;

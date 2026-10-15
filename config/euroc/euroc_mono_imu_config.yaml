@@ -5,6 +5,37 @@
 imu: 1         
 num_of_cam: 1  
 
+# 初始化改进：官方DRT-L/T＋第三方VI-BA修正移植；默认关闭，原SfM保留
+# 原版 gyro 固定200次/Cauchy/DOGLEG，无旧 gyro_time_s/gyro_iterations 参数
+structureless_initialization: 0
+structureless_init_drt_mode: 0 # 0=DRT-L松耦合，1=DRT-T紧耦合；与refine组成四种模式
+structureless_init_refine: 1
+structureless_init_diagnostics: 1
+structureless_init_reject_clipped_imu: 1
+structureless_init_min_tracks: 30
+structureless_init_min_pair_tracks: 15
+structureless_init_min_span_s: 0.5
+structureless_init_max_span_s: 5.0
+structureless_init_min_parallax_px: 1.5
+structureless_init_min_baseline_m: 0.005
+structureless_init_pixel_sigma: 1.5
+structureless_init_solver_time_s: 0.5 # 秒，仅VI-BA跨轮软预算，不含种子/构图/交接
+structureless_init_iterations: 1000
+structureless_init_relinearizations: 3
+structureless_init_huber_sigma: 1.0 # 第三方Huber，全部有效共视帧对
+structureless_init_function_tolerance: 1.0e-20
+structureless_init_gradient_tolerance: 1.0e-20
+structureless_init_parameter_tolerance: 1.0e-20
+structureless_init_min_condition_ratio: 1.0e-6
+structureless_init_max_visual_rms: 3.0
+structureless_init_max_imu_rms: 5.0
+structureless_init_min_depth_fraction: 0.6
+structureless_init_max_speed_mps: 30.0
+structureless_init_max_acc_bias: 2.5
+structureless_init_max_gyr_bias: 1.0
+structureless_init_max_acc_bias_step: 0.2
+structureless_init_max_gyr_bias_step: 0.02
+
 imu_topic: "/imu0"
 image0_topic: "/cam0/image_raw"
 image1_topic: "/cam1/image_raw"
@@ -46,10 +77,10 @@ max_num_iterations: 8   # max solver itrations, to guarantee real time
 keyframe_parallax: 10.0 # keyframe selection threshold (pixel)
 
 #imu parameters       The more accurate parameters you provide, the better performance
-acc_n: 0.1          # accelerometer measurement noise standard deviation. 
-gyr_n: 0.01         # gyroscope measurement noise standard deviation.     
-acc_w: 0.001        # accelerometer bias random work noise standard deviation.  
-gyr_w: 0.0001       # gyroscope bias random work noise standard deviation.     
+acc_n: 0.08          # accelerometer measurement noise standard deviation.
+gyr_n: 0.004         # gyroscope measurement noise standard deviation.
+acc_w: 0.0004        # accelerometer bias random work noise standard deviation.
+gyr_w: 0.0007       # gyroscope bias random work noise standard deviation.
 g_norm: 9.81007     # gravity magnitude
 
 #unsynchronization parameters

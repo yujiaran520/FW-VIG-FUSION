@@ -8,6 +8,11 @@
  *******************************************************/
 
 #include "parameters.h"
+#include "../factor/flapping_model.h"
+#include "../initial/structureless_initialization.h"
+#include <cmath>
+#include <cctype>
+#include <set>
 
 #include <stdexcept>
 #include <yaml-cpp/yaml.h>
@@ -20,6 +25,8 @@ int IMU_NOISE_IS_DENSITY;
 double FOCAL_LENGTH = 460.0;
 double FREQ;
 int DIAGNOSTICS;
+int MECHANISM_DIAGNOSTICS = 0;
+int ABLATION_FORCE_OLDEST = 0;
 
 std::vector<Eigen::Matrix3d> RIC;
 std::vector<Eigen::Vector3d> TIC;
@@ -193,6 +200,68 @@ void readParameters(std::string config_file)
         throw std::runtime_error("failed to open config file: " + config_file);
     }
 
+    // Fail on duplicate or misspelled feature keys instead of silently disabling a model.
+    const std::set<std::string> flappingKeys{
+        "flapping_preintegration_enabled", "flapping_frequency_hz", "flapping_observer_window_s",
+        "flapping_min_frequency_hz", "flapping_max_frequency_hz", "flapping_nuisance_fraction",
+        "imu_clipping_limits", "imu_clipping_excess_prior_scale", "flapping_shared_boundary_samples"};
+    std::set<std::string> seenKeys;
+    for (auto it = fsSettings.root().begin(); it != fsSettings.root().end(); ++it)
+    {
+        const std::string key = (*it).name();
+        if (!seenKeys.insert(key).second)
+            throw std::runtime_error("duplicate configuration key: " + key);
+        if ((key.find("flapping_") == 0 || key.find("imu_clipping_") == 0) && !flappingKeys.count(key))
+            throw std::runtime_error("unknown flapping/clipping option: " + key);
+        if (key.find("ablation_") == 0 && key != "ablation_force_oldest_marginalization")
+            throw std::runtime_error("unknown ablation option: " + key);
+        if (key.size() > 1 && key[0] == 'v' && std::isdigit(static_cast<unsigned char>(key[1])) && key.find('_') != std::string::npos)
+            throw std::runtime_error("version-prefixed configuration key is obsolete: " + key + "; see config/FWAF-VID/README.md");
+    }
+    flapping::options = flapping::Options();
+    auto readFlappingScalar = [&](const char *key, double &value)
+    {
+        const cv::FileNode node = fsSettings[key];
+        if (node.empty()) return;
+        if (!node.isInt() && !node.isReal())
+            throw std::runtime_error(std::string(key) + " must be numeric");
+        value = static_cast<double>(node);
+    };
+    double enabled = 0.;
+    readFlappingScalar("flapping_preintegration_enabled", enabled);
+    if (enabled != 0. && enabled != 1.)
+        throw std::runtime_error("flapping_preintegration_enabled must be 0 or 1");
+    flapping::options.enabled = enabled == 1.;
+    auto readFlag = [&](const char *key, int fallback) {
+        double value = fallback;
+        readFlappingScalar(key, value);
+        if(value != 0. && value != 1.)throw std::runtime_error(std::string(key)+" must be 0 or 1");
+        return static_cast<int>(value);
+    };
+    flapping::options.shared_boundary_samples = readFlag("flapping_shared_boundary_samples", 1);
+    ABLATION_FORCE_OLDEST = readFlag("ablation_force_oldest_marginalization", 0);
+    MECHANISM_DIAGNOSTICS = readFlag("mechanism_diagnostics", 0);
+    readFlappingScalar("flapping_frequency_hz", flapping::options.frequency_hz);
+    readFlappingScalar("flapping_observer_window_s", flapping::options.observer_window_s);
+    readFlappingScalar("flapping_min_frequency_hz", flapping::options.min_frequency_hz);
+    readFlappingScalar("flapping_max_frequency_hz", flapping::options.max_frequency_hz);
+    readFlappingScalar("flapping_nuisance_fraction", flapping::options.nuisance_fraction);
+    readFlappingScalar("imu_clipping_excess_prior_scale", flapping::options.clipping_excess_prior_scale);
+    if (!fsSettings["imu_clipping_limits"].empty())
+    {
+        const cv::FileNode node = fsSettings["imu_clipping_limits"];
+        if (!node.isSeq() || node.size() != 6)
+            throw std::runtime_error("imu_clipping_limits requires six symmetric SI axis limits");
+        int axis = 0;
+        for (auto it = node.begin(); it != node.end(); ++it)
+        {
+            if (!(*it).isInt() && !(*it).isReal())
+                throw std::runtime_error("imu_clipping_limits entries must be numeric");
+            flapping::options.clipping_limits[axis++] = static_cast<double>(*it);
+        }
+    }
+    flapping::options.validate();
+
     fsSettings["image0_topic"] >> IMAGE0_TOPIC;
     fsSettings["image1_topic"] >> IMAGE1_TOPIC;
     MAX_CNT = fsSettings["max_cnt"];
@@ -230,6 +299,9 @@ void readParameters(std::string config_file)
     USE_GPU_CERES = fsSettings["use_gpu_ceres"];
 
     USE_IMU = fsSettings["imu"];
+    structureless::readOptions(fsSettings);
+    if (flapping::options.enabled && !USE_IMU)
+        throw std::runtime_error("flapping_preintegration_enabled requires imu: 1");
     printf("USE_IMU: %d\n", USE_IMU);
     if(USE_IMU)
     {
@@ -278,6 +350,8 @@ void readParameters(std::string config_file)
             GYR_N = readNoiseParameter(fsSettings["gyr_n"], "gyr_n");
             GYR_W = readNoiseParameter(fsSettings["gyr_w"], "gyr_w");
         }
+        if (flapping::options.enabled && ((ACC_N.array() <= 0.).any() || (GYR_N.array() <= 0.).any()))
+            throw std::runtime_error("flapping preintegration requires strictly positive acc_n/gyr_n standard deviations");
         cv::FileNode noiseDensityNode = fsSettings["imu_noise_is_density"];
         const bool calibratedNoise = !allanNode.empty() || !kalibrImuNode.empty();
         IMU_NOISE_IS_DENSITY = noiseDensityNode.empty() ? (calibratedNoise ? 1 : 0) : static_cast<int>(noiseDensityNode);
@@ -301,6 +375,11 @@ void readParameters(std::string config_file)
     if (NUM_OF_CAM != 1 && NUM_OF_CAM != 2)
         throw std::runtime_error("num_of_cam must be 1 or 2");
     STEREO = NUM_OF_CAM == 2;
+    if(structureless::options.enabled && (!USE_IMU || STEREO))
+        throw std::runtime_error("structureless_initialization requires imu: 1 and num_of_cam: 1");
+    if(structureless::options.enabled && ((ACC_N.array()<=0.).any() || (GYR_N.array()<=0.).any() ||
+       (ACC_W.array()<=0.).any() || (GYR_W.array()<=0.).any()))
+        throw std::runtime_error("structureless initialization requires positive measurement and bias noise");
     YAML::Node kalibr;
     const bool hasKalibr = !camchainNode.empty();
     if (hasKalibr)
@@ -343,12 +422,15 @@ void readParameters(std::string config_file)
     printf("camera number %d\n", NUM_OF_CAM);
 
 
-    int pn = config_file.find_last_of('/');
-    std::string configPath = config_file.substr(0, pn);
+    const std::size_t pn = config_file.find_last_of('/');
+    const std::string configPath = pn == std::string::npos ? "." : config_file.substr(0, pn);
+    const auto cameraPath = [&configPath](const std::string &path) {
+        return !path.empty() && path.front() == '/' ? path : configPath + "/" + path;
+    };
     
     std::string cam0Calib;
     fsSettings["cam0_calib"] >> cam0Calib;
-    std::string cam0Path = configPath + "/" + cam0Calib;
+    std::string cam0Path = cameraPath(cam0Calib);
     CAM_NAMES.push_back(cam0Path);
 
     if(NUM_OF_CAM == 2)
@@ -356,7 +438,7 @@ void readParameters(std::string config_file)
         STEREO = 1;
         std::string cam1Calib;
         fsSettings["cam1_calib"] >> cam1Calib;
-        std::string cam1Path = configPath + "/" + cam1Calib; 
+        std::string cam1Path = cameraPath(cam1Calib);
         //printf("%s cam1 path\n", cam1Path.c_str() );
         CAM_NAMES.push_back(cam1Path);
         

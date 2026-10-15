@@ -1,0 +1,3 @@
+# Preserve pinned upstream bytes (including line endings and existing whitespace).
+vins/third_party/drt_vio_init/** -text -whitespace
+vins/third_party/structureless_vi_ba/upstream/** -text -whitespace

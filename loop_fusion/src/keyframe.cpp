@@ -10,6 +10,8 @@
  *******************************************************/
 
 #include "keyframe.h"
+#include "loop_options.h"
+#include "loop_gpu.h"
 
 template <typename Derived>
 static void reduceVector(vector<Derived> &v, vector<uchar> status)
@@ -45,8 +47,10 @@ KeyFrame::KeyFrame(double _time_stamp, int _index, Vector3d &_vio_T_w_i, Matrix3
 	has_fast_point = false;
 	loop_info << 0, 0, 0, 0, 0, 0, 0, 0;
 	sequence = _sequence;
+	TicToc extraction_timer;
 	computeWindowBRIEFPoint();
 	computeBRIEFPoint();
+	extraction_ms=extraction_timer.toc();
 	if(!DEBUG_IMAGE)
 		image.release();
 }
@@ -98,7 +102,7 @@ void KeyFrame::computeWindowBRIEFPoint()
 void KeyFrame::computeBRIEFPoint()
 {
 	BriefExtractor extractor(BRIEF_PATTERN_FILE.c_str());
-	const int fast_th = 20; // corner detector response threshold
+	const int fast_th = loop_closure::options.fast_threshold;
 	if(1)
 		cv::FAST(image, keypoints, fast_th, true);
 	else
@@ -125,7 +129,10 @@ void KeyFrame::computeBRIEFPoint()
 
 void BriefExtractor::operator() (const cv::Mat &im, vector<cv::KeyPoint> &keys, vector<BRIEF::bitset> &descriptors) const
 {
-  m_brief.compute(im, keys, descriptors);
+  if (loop_closure::options.gpu_brief) {
+    std::vector<int> x1,y1,x2,y2; m_brief.exportPairs(x1,y1,x2,y2);
+    loop_closure::briefGpu(im,keys,x1,y1,x2,y2,descriptors);
+  } else m_brief.compute(im, keys, descriptors);
 }
 
 
@@ -150,7 +157,7 @@ bool KeyFrame::searchInAera(const BRIEF::bitset window_descriptor,
         }
     }
     //printf("best dist %d", bestDist);
-    if (bestIndex != -1 && bestDist < 80)
+    if (bestIndex != -1 && bestDist < loop_closure::options.hamming_threshold)
     {
       best_match = keypoints_old[bestIndex].pt;
       best_match_norm = keypoints_old_norm[bestIndex].pt;
@@ -167,6 +174,17 @@ void KeyFrame::searchByBRIEFDes(std::vector<cv::Point2f> &matched_2d_old,
                                 const std::vector<cv::KeyPoint> &keypoints_old,
                                 const std::vector<cv::KeyPoint> &keypoints_old_norm)
 {
+    if (loop_closure::options.gpu_matching) {
+        std::vector<int> indices,distances;
+        loop_closure::matchGpu(window_brief_descriptors,descriptors_old,indices,distances);
+        for (size_t i=0;i<indices.size();++i) {
+            const bool valid=indices[i]>=0 && distances[i]<loop_closure::options.hamming_threshold;
+            status.push_back(valid);
+            matched_2d_old.push_back(valid?keypoints_old[indices[i]].pt:cv::Point2f());
+            matched_2d_old_norm.push_back(valid?keypoints_old_norm[indices[i]].pt:cv::Point2f());
+        }
+        return;
+    }
     for(int i = 0; i < (int)window_brief_descriptors.size(); i++)
     {
         cv::Point2f pt(0.f, 0.f);
@@ -233,13 +251,18 @@ void KeyFrame::PnPRANSAC(const vector<cv::Point2f> &matched_2d_old_norm,
     TicToc t_pnp_ransac;
 
     if (CV_MAJOR_VERSION < 3)
-        solvePnPRansac(matched_3d, matched_2d_old_norm, K, D, rvec, t, true, 100, 10.0 / 460.0, 100, inliers);
+        solvePnPRansac(matched_3d, matched_2d_old_norm, K, D, rvec, t, true,
+            loop_closure::options.pnp_iterations,loop_closure::options.pnp_reprojection_threshold,100,inliers);
     else
     {
         if (CV_MINOR_VERSION < 2)
-            solvePnPRansac(matched_3d, matched_2d_old_norm, K, D, rvec, t, true, 100, sqrt(10.0 / 460.0), 0.99, inliers);
+            solvePnPRansac(matched_3d, matched_2d_old_norm, K, D, rvec, t, true,
+                loop_closure::options.pnp_iterations,std::sqrt(loop_closure::options.pnp_reprojection_threshold),
+                loop_closure::options.pnp_confidence,inliers);
         else
-            solvePnPRansac(matched_3d, matched_2d_old_norm, K, D, rvec, t, true, 100, 10.0 / 460.0, 0.99, inliers);
+            solvePnPRansac(matched_3d, matched_2d_old_norm, K, D, rvec, t, true,
+                loop_closure::options.pnp_iterations,loop_closure::options.pnp_reprojection_threshold,
+                loop_closure::options.pnp_confidence,inliers);
 
     }
 
@@ -268,6 +291,7 @@ void KeyFrame::PnPRANSAC(const vector<cv::Point2f> &matched_2d_old_norm,
 
 bool KeyFrame::findConnection(KeyFrame* old_kf)
 {
+	loop_reason="insufficient_brief_matches";
 	TicToc tmp_t;
 	//printf("find Connection\n");
 	vector<cv::Point2f> matched_2d_cur, matched_2d_old;
@@ -413,16 +437,22 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
 	Eigen::Vector3d relative_t;
 	Quaterniond relative_q;
 	double relative_yaw;
-	if ((int)matched_2d_cur.size() > MIN_LOOP_NUM)
+	brief_match_count=matched_2d_cur.size();
+	matching_ms=t_match.toc();
+	if ((int)matched_2d_cur.size() > loop_closure::options.min_matches)
 	{
 		status.clear();
+	    TicToc pnp_timer;
 	    PnPRANSAC(matched_2d_old_norm, matched_3d, status, PnP_T_old, PnP_R_old);
+	    pnp_ms=pnp_timer.toc();
 	    reduceVector(matched_2d_cur, status);
 	    reduceVector(matched_2d_old, status);
 	    reduceVector(matched_2d_cur_norm, status);
 	    reduceVector(matched_2d_old_norm, status);
 	    reduceVector(matched_3d, status);
 	    reduceVector(matched_id, status);
+	    pnp_inlier_count=matched_2d_cur.size();
+	    loop_reason="insufficient_pnp_inliers";
 	    #if 1
 	    	if (DEBUG_IMAGE)
 	        {
@@ -463,7 +493,7 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
 	                    << old_kf->index << "-" << "3pnp_match.jpg";
 	            cv::imwrite( path.str().c_str(), loop_match_img);
 	            */
-	            if ((int)matched_2d_cur.size() > MIN_LOOP_NUM)
+	            if ((int)matched_2d_cur.size() > loop_closure::options.min_matches)
 	            {
 	            	/*
 	            	cv::imshow("loop connection",loop_match_img);  
@@ -485,18 +515,21 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
 	    #endif
 	}
 
-	if ((int)matched_2d_cur.size() > MIN_LOOP_NUM)
+	if ((int)matched_2d_cur.size() > loop_closure::options.min_matches)
 	{
 	    relative_t = PnP_R_old.transpose() * (origin_vio_T - PnP_T_old);
 	    relative_q = PnP_R_old.transpose() * origin_vio_R;
 	    relative_yaw = Utility::normalizeAngle(Utility::R2ypr(origin_vio_R).x() - Utility::R2ypr(PnP_R_old).x());
+	    loop_yaw_deg=relative_yaw;loop_translation_m=relative_t.norm();
+	    loop_reason=abs(relative_yaw)>=loop_closure::options.max_yaw_deg?"yaw_gate":"translation_gate";
 	    //printf("PNP relative\n");
 	    //cout << "pnp relative_t " << relative_t.transpose() << endl;
 	    //cout << "pnp relative_yaw " << relative_yaw << endl;
-	    if (abs(relative_yaw) < 30.0 && relative_t.norm() < 20.0)
+	    if (abs(relative_yaw) < loop_closure::options.max_yaw_deg && relative_t.norm() < loop_closure::options.max_translation_m)
 	    {
 
 	    	has_loop = true;
+            loop_reason="accepted";
 	    	loop_index = old_kf->index;
 	    	loop_info << relative_t.x(), relative_t.y(), relative_t.z(),
 	    	             relative_q.w(), relative_q.x(), relative_q.y(), relative_q.z(),
@@ -561,7 +594,8 @@ double KeyFrame::getLoopRelativeYaw()
 
 void KeyFrame::updateLoop(Eigen::Matrix<double, 8, 1 > &_loop_info)
 {
-	if (abs(_loop_info(7)) < 30.0 && Vector3d(_loop_info(0), _loop_info(1), _loop_info(2)).norm() < 20.0)
+	if (abs(_loop_info(7)) < loop_closure::options.max_yaw_deg &&
+        Vector3d(_loop_info(0), _loop_info(1), _loop_info(2)).norm() < loop_closure::options.max_translation_m)
 	{
 		//printf("update loop info\n");
 		loop_info = _loop_info;
@@ -577,7 +611,7 @@ BriefExtractor::BriefExtractor(const std::string &pattern_file)
 
   // loads the pattern
   cv::FileStorage fs(pattern_file.c_str(), cv::FileStorage::READ);
-  if(!fs.isOpened()) throw string("Could not open file ") + pattern_file;
+  if(!fs.isOpened()) throw std::runtime_error("Could not open BRIEF pattern: " + pattern_file);
 
   vector<int> x1, y1, x2, y2;
   fs["x1"] >> x1;
@@ -585,6 +619,7 @@ BriefExtractor::BriefExtractor(const std::string &pattern_file)
   fs["y1"] >> y1;
   fs["y2"] >> y2;
 
+  if(x1.size()!=256 || y1.size()!=256 || x2.size()!=256 || y2.size()!=256)
+      throw std::runtime_error("BRIEF pattern must contain four 256-element arrays");
   m_brief.importPairs(x1, y1, x2, y2);
 }
-

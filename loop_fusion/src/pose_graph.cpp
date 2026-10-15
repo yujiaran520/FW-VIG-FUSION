@@ -10,6 +10,8 @@
  *******************************************************/
 
 #include "pose_graph.h"
+#include "loop_options.h"
+#include <iomanip>
 
 PoseGraph::PoseGraph()
 {
@@ -31,7 +33,44 @@ PoseGraph::PoseGraph()
 
 PoseGraph::~PoseGraph()
 {
-    t_optimization.detach();
+    stop_requested = true;
+    if (t_optimization.joinable()) t_optimization.join();
+}
+
+void PoseGraph::startEvaluation(const std::string &directory)
+{
+    evaluation_directory = directory;
+    evaluation_events.open(directory + "/loop_events.csv");
+    evaluation_optimizations.open(directory + "/loop_optimizations.csv");
+    if (!evaluation_events || !evaluation_optimizations)
+        throw std::runtime_error("Cannot create loop evaluation CSV files");
+    evaluation_events << "index,image_time,candidate_index,accepted,query_and_geometry_ms,reason,retrieval_count,best_bow_score,secondary_bow_score,brief_matches,pnp_inliers,yaw_deg,translation_m,extraction_ms,query_ms,matching_ms,pnp_ms\n" << std::setprecision(17);
+    evaluation_optimizations << "index,solver_ms,total_ms,iterations,usable\n" << std::setprecision(17);
+}
+
+void PoseGraph::releasePublishers()
+{
+    pub_pg_path.reset(); pub_base_path.reset(); pub_pose_graph.reset();
+    for (auto &publisher : pub_path) publisher.reset();
+}
+
+void PoseGraph::stopAndExportEvaluation()
+{
+    stop_requested = true;
+    if (t_optimization.joinable()) t_optimization.join();
+    if (evaluation_directory.empty()) return;
+    std::lock_guard<std::mutex> lock(m_keyframelist);
+    std::ofstream output(evaluation_directory + "/graph_final.csv");
+    output << std::setprecision(17);
+    std::ofstream edges(evaluation_directory + "/graph_edges.csv");
+    edges << "index,image_time,loop_index,sequence\n" << std::setprecision(17);
+    for (auto *keyframe : keyframelist) {
+        Vector3d p; Matrix3d r; keyframe->getPose(p,r); Quaterniond q(r);
+        output << keyframe->time_stamp << ',' << p.x() << ',' << p.y() << ',' << p.z() << ','
+               << q.w() << ',' << q.x() << ',' << q.y() << ',' << q.z() << '\n';
+        edges << keyframe->index << ',' << keyframe->time_stamp << ',' << keyframe->loop_index << ',' << keyframe->sequence << '\n';
+    }
+    evaluation_events.flush(); evaluation_optimizations.flush();
 }
 
 void PoseGraph::registerPub(rclcpp::Node::SharedPtr n)
@@ -67,6 +106,7 @@ void PoseGraph::loadVocabulary(std::string voc_path)
 
 void PoseGraph::addKeyFrame(KeyFrame* cur_kf, bool flag_detect_loop)
 {
+    TicToc evaluation_timer;
     //shift to base frame
     Vector3d vio_P_cur;
     Matrix3d vio_R_cur;
@@ -158,6 +198,15 @@ void PoseGraph::addKeyFrame(KeyFrame* cur_kf, bool flag_detect_loop)
             m_optimize_buf.unlock();
         }
 	}
+    if (evaluation_events.is_open()) {
+        evaluation_events << cur_kf->index << ',' << cur_kf->time_stamp << ',' << loop_index << ','
+                          << cur_kf->has_loop << ',' << evaluation_timer.toc() << ',' << cur_kf->loop_reason << ','
+                          << cur_kf->retrieval_count << ',' << cur_kf->best_bow_score << ',' << cur_kf->secondary_bow_score << ','
+                          << cur_kf->brief_match_count << ',' << cur_kf->pnp_inlier_count << ','
+                          << cur_kf->loop_yaw_deg << ',' << cur_kf->loop_translation_m << ',' << cur_kf->extraction_ms << ','
+                          << cur_kf->query_ms << ',' << cur_kf->matching_ms << ',' << cur_kf->pnp_ms << '\n';
+        evaluation_events.flush();
+    }
 	m_keyframelist.lock();
     Vector3d P;
     Matrix3d R;
@@ -357,7 +406,15 @@ int PoseGraph::detectLoop(KeyFrame* keyframe, int frame_index)
     //first query; then add this frame into database!
     QueryResults ret;
     TicToc t_query;
-    db.query(keyframe->brief_descriptors, ret, 4, frame_index - 50);
+    db.query(keyframe->brief_descriptors, ret, loop_closure::options.query_results,
+             frame_index - loop_closure::options.temporal_exclusion);
+    keyframe->query_ms=t_query.toc();
+    keyframe->retrieval_count=ret.size();
+    keyframe->best_bow_score=ret.empty()?0.:ret[0].Score;
+    keyframe->secondary_bow_score=ret.size()<2?0.:ret[1].Score;
+    keyframe->loop_reason=frame_index<=loop_closure::options.min_keyframe_index?"minimum_index_gate":
+        ret.empty()?"no_retrieval":keyframe->best_bow_score<=loop_closure::options.best_score?
+        "best_score_gate":"secondary_score_gate";
     //printf("query time: %f", t_query.toc());
     //cout << "Searching for Image " << frame_index << ". " << ret << endl;
 
@@ -386,11 +443,11 @@ int PoseGraph::detectLoop(KeyFrame* keyframe, int frame_index)
         }
     }
     // a good match with its nerghbour
-    if (ret.size() >= 1 &&ret[0].Score > 0.05)
+    if (ret.size() >= 1 &&ret[0].Score > loop_closure::options.best_score)
         for (unsigned int i = 1; i < ret.size(); i++)
         {
             //if (ret[i].Score > ret[0].Score * 0.3)
-            if (ret[i].Score > 0.015)
+            if (ret[i].Score > loop_closure::options.secondary_score)
             {          
                 find_loop = true;
                 int tmp_index = ret[i].Id;
@@ -411,12 +468,13 @@ int PoseGraph::detectLoop(KeyFrame* keyframe, int frame_index)
         cv::waitKey(20);
     }
 */
-    if (find_loop && frame_index > 50)
+    if (find_loop && frame_index > loop_closure::options.min_keyframe_index)
     {
+        keyframe->loop_reason="candidate";
         int min_index = -1;
         for (unsigned int i = 0; i < ret.size(); i++)
         {
-            if (min_index == -1 || (ret[i].Id < min_index && ret[i].Score > 0.015))
+            if (min_index == -1 || (ret[i].Id < min_index && ret[i].Score > loop_closure::options.secondary_score))
                 min_index = ret[i].Id;
         }
         return min_index;
@@ -443,7 +501,7 @@ void PoseGraph::addKeyFrameIntoVoc(KeyFrame* keyframe)
 
 void PoseGraph::optimize4DoF()
 {
-    while(true)
+    while(!stop_requested)
     {
         int cur_index = -1;
         int first_looped_index = -1;
@@ -475,10 +533,11 @@ void PoseGraph::optimize4DoF()
             options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
             //options.minimizer_progress_to_stdout = true;
             //options.max_solver_time_in_seconds = SOLVER_TIME * 3;
-            options.max_num_iterations = 5;
+            options.max_num_iterations = loop_closure::options.solver_iterations;
+            if (loop_closure::options.solver_time_s>0.) options.max_solver_time_in_seconds=loop_closure::options.solver_time_s;
             ceres::Solver::Summary summary;
             ceres::LossFunction *loss_function;
-            loss_function = new ceres::HuberLoss(0.1);
+            loss_function = new ceres::HuberLoss(loop_closure::options.graph_huber_delta);
             //loss_function = new ceres::CauchyLoss(1.0);
             ceres::LocalParameterization* angle_local_parameterization =
                 AngleLocalParameterization::Create();
@@ -560,7 +619,9 @@ void PoseGraph::optimize4DoF()
             }
             m_keyframelist.unlock();
 
+            TicToc evaluation_solver_timer;
             ceres::Solve(options, &problem, &summary);
+            const double evaluation_solver_ms = evaluation_solver_timer.toc();
             //std::cout << summary.BriefReport() << "\n";
             
             //printf("pose optimization time: %f \n", tmp_t.toc());
@@ -612,9 +673,14 @@ void PoseGraph::optimize4DoF()
             }
             m_keyframelist.unlock();
             updatePath();
+            if (evaluation_optimizations.is_open()) {
+                evaluation_optimizations << cur_index << ',' << evaluation_solver_ms << ',' << tmp_t.toc() << ','
+                    << summary.iterations.size() << ',' << summary.IsSolutionUsable() << '\n';
+                evaluation_optimizations.flush();
+            }
         }
 
-        std::chrono::milliseconds dura(2000);
+        const auto dura=std::chrono::duration<double>(loop_closure::options.optimization_interval_s);
         std::this_thread::sleep_for(dura);
     }
     return;
@@ -623,7 +689,7 @@ void PoseGraph::optimize4DoF()
 
 void PoseGraph::optimize6DoF()
 {
-    while(true)
+    while(!stop_requested)
     {
         int cur_index = -1;
         int first_looped_index = -1;
@@ -654,10 +720,11 @@ void PoseGraph::optimize6DoF()
             options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
             //ptions.minimizer_progress_to_stdout = true;
             //options.max_solver_time_in_seconds = SOLVER_TIME * 3;
-            options.max_num_iterations = 5;
+            options.max_num_iterations = loop_closure::options.solver_iterations;
+            if (loop_closure::options.solver_time_s>0.) options.max_solver_time_in_seconds=loop_closure::options.solver_time_s;
             ceres::Solver::Summary summary;
             ceres::LossFunction *loss_function;
-            loss_function = new ceres::HuberLoss(0.1);
+            loss_function = new ceres::HuberLoss(loop_closure::options.graph_huber_delta);
             //loss_function = new ceres::CauchyLoss(1.0);
             ceres::LocalParameterization* local_parameterization = new ceres::QuaternionParameterization();
 
@@ -783,7 +850,7 @@ void PoseGraph::optimize6DoF()
             updatePath();
         }
 
-        std::chrono::milliseconds dura(2000);
+        const auto dura=std::chrono::duration<double>(loop_closure::options.optimization_interval_s);
         std::this_thread::sleep_for(dura);
     }
     return;
@@ -1087,6 +1154,7 @@ void PoseGraph::loadPoseGraph()
 
 void PoseGraph::publish()
 {
+    if (!rclcpp::ok()) return;
     for (int i = 1; i <= sequence_cnt; i++)
     {
         //if (sequence_loop[i] == true || i == base_sequence)

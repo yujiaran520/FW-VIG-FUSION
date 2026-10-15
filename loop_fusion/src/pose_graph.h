@@ -12,6 +12,8 @@
 #pragma once
 
 #include <thread>
+#include <atomic>
+#include <fstream>
 #include <mutex>
 #include <opencv2/opencv.hpp>
 #include <eigen3/Eigen/Dense>
@@ -64,6 +66,10 @@ public:
 	void savePoseGraph();
 	void loadPoseGraph();
 	void publish();
+    // Evaluation-only CSV output; no retrieval/PnP/graph objective changes.
+    void startEvaluation(const std::string &directory);
+    void stopAndExportEvaluation();
+    void releasePublishers();
 	Vector3d t_drift;
 	double yaw_drift;
 	Matrix3d r_drift;
@@ -84,6 +90,9 @@ private:
 	std::mutex m_path;
 	std::mutex m_drift;
 	std::thread t_optimization;
+    std::atomic<bool> stop_requested{false};
+    std::string evaluation_directory;
+    std::ofstream evaluation_events, evaluation_optimizations;
 	std::queue<int> optimize_buf;
 
 	int global_index;

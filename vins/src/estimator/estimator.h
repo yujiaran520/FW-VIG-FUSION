@@ -10,6 +10,7 @@
 #pragma once
  
 #include <thread>
+#include <atomic>
 #include <mutex>
 #include <fstream>
 #include <std_msgs/msg/header.h>
@@ -29,7 +30,9 @@
 #include "../initial/initial_sfm.h"
 #include "../initial/initial_alignment.h"
 #include "../initial/initial_ex_rotation.h"
+#include "../initial/structureless_initialization.h"
 #include "../factor/imu_factor.h"
+#include "../factor/flapping_factor.h"
 #include "../factor/pose_local_parameterization.h"
 #include "../factor/marginalization_factor.h"
 #include "../factor/projectionTwoFrameOneCamFactor.h"
@@ -63,6 +66,7 @@ class Estimator
     // internal
     void clearState();
     bool initialStructure();
+    bool initialStructureless();
     bool visualInitialAlign();
     bool relativePose(Matrix3d &relative_R, Vector3d &relative_T, int &l);
     void slideWindow();
@@ -85,6 +89,19 @@ class Estimator
     void fastPredictIMU(double t, Eigen::Vector3d linear_acceleration, Eigen::Vector3d angular_velocity);
     bool IMUAvailable(double t);
     void initFirstIMUPose(vector<pair<double, Eigen::Vector3d>> &accVector);
+    // Freeze the nominal inputs, Jacobians and conditional whitening before solving.
+    void prepareFlapping();
+    void addFlappingFactors(ceres::Problem &problem);
+    void marginalizeFlapping(MarginalizationInfo *info);
+    void shiftFlappingAddresses(std::unordered_map<long,double*> &shift);
+    void retainFlappingPrior();
+    void writeInitialSeed();
+    void writeInitializationInput(bool capture_window=false);
+    void writeInitializationEvent(const char *event, bool accepted, double elapsedMs);
+    void writeMechanismDiagnostics(ceres::Problem &problem, const ceres::Solver::Summary &summary,
+                                   double buildMs, double solverMs, double backendMs);
+    // [pose_i,speedbias_i,coeff_i,pose_j,speedbias_j,coeff_j,explicit sample variables...]
+    std::vector<double*> flappingBlocks(int i);
 
     enum SolverFlag
     {
@@ -104,6 +121,28 @@ class Estimator
     std::mutex mTracker;
     queue<pair<double, Eigen::Vector3d>> accBuf;
     queue<pair<double, Eigen::Vector3d>> gyrBuf;
+    std::queue<std::shared_ptr<flapping::Raw>> rawImuBuf;
+    std::shared_ptr<flapping::Raw> imuLeft;
+    flapping::Observer flappingObserver; // only accessed under mBuf
+    std::vector<flapping::Endpoint> intervalEndpoints;
+    flapping::Endpoint previousEndpoint, activeEndpoint;
+    flapping::Profile intervalProfile;
+    std::shared_ptr<flapping::Preintegration> flappingPreintegrations[WINDOW_SIZE+1];
+    // Keeps shared sample parameter storage alive while referenced by the marginal prior.
+    std::vector<std::shared_ptr<flapping::Raw>> flappingPriorSamples;
+    double para_Flapping[WINDOW_SIZE+1][12] = {};
+    flapping::V12 flappingPriorStd = flapping::V12::Constant(1e-5);
+    std::ofstream flappingDiagnostics;
+    std::ofstream backendFrameDiagnostics;
+    std::ofstream mechanismDiagnostics, initialSeedDiagnostics, initialFeatureDiagnostics;
+    std::ofstream structurelessDiagnostics;
+    std::ofstream initializationEvents, initializationStates;
+    unsigned int initializationAttempt = 0;
+    std::string initializationReason;
+    std::string initializationCandidateFeatures, initializationCandidateImu;
+    double lastMechanismTime = -1.;
+    flapping::V12 latestFlappingCoefficients = flapping::V12::Zero();
+    double latestFlappingFrequencyHz = 0., latestFlappingReferenceTime = 0.;
     queue<pair<double, map<int, vector<pair<int, Eigen::Matrix<double, 7, 1> > > > > > featureBuf;
     double prevTime, curTime;
     bool openExEstimation;
@@ -113,7 +152,7 @@ class Estimator
 
     FeatureTracker featureTracker;
 
-    SolverFlag solver_flag;
+    std::atomic<SolverFlag> solver_flag{INITIAL};
     MarginalizationFlag  marginalization_flag;
     Vector3d g;
 
@@ -131,7 +170,7 @@ class Estimator
     Vector3d back_P0, last_P, last_P0;
     double Headers[(WINDOW_SIZE + 1)];
 
-    IntegrationBase *pre_integrations[(WINDOW_SIZE + 1)];
+    IntegrationBase *pre_integrations[(WINDOW_SIZE + 1)] = {};
     Vector3d acc_0, gyr_0;
 
     vector<double> dt_buf[(WINDOW_SIZE + 1)];
@@ -170,11 +209,11 @@ class Estimator
 
     int loop_window_index;
 
-    MarginalizationInfo *last_marginalization_info;
+    MarginalizationInfo *last_marginalization_info = nullptr;
     vector<double *> last_marginalization_parameter_blocks;
 
     map<double, ImageFrame> all_image_frame;
-    IntegrationBase *tmp_pre_integration;
+    IntegrationBase *tmp_pre_integration = nullptr;
 
     Eigen::Vector3d initP;
     Eigen::Matrix3d initR;

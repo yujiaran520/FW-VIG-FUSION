@@ -99,7 +99,8 @@ void vio_callback(const nav_msgs::msg::Odometry::SharedPtr pose_msg)
         sensor_msgs::msg::NavSatFix::ConstPtr GPS_msg = gpsQueue.front();
         double gps_t = GPS_msg->header.stamp.sec;
         printf("vio t: %f, gps t: %f \n", t, gps_t);
-        // 10ms sync tolerance
+        // Compare within 10 ms of gps_t as computed above. That gps_t currently
+        // omits stamp.nanosec, so this is NOT full-resolution timestamp synchronization.
         if(gps_t >= t - 0.01 && gps_t <= t + 0.01)
         {
             //printf("receive GPS with timestamp %f\n", GPS_msg->header.stamp.sec);
@@ -194,4 +195,3 @@ int main(int argc, char **argv)
     rclcpp::spin(n);
     return 0;
 }
-

@@ -1,0 +1,11 @@
+{
+  "description": "SHA256 of json.dumps(parsed OpenCV YAML excluding loop_ and structureless_ keys, sort_keys=True, separators=(',', ':')). Independently checked equal in the 20261013 initialization implementation and flapping mechanism frozen source snapshots. No datasets or run outputs included.",
+  "sha256": {
+    "cuav_imu_45deg_mono.yaml": "f10dd85c20ee93415c429ec54a303516ef443f0ac7a71ac9f3ff52b936285f03",
+    "cuav_imu_45deg_stereo.yaml": "1afee0ba37468c2d60facc1f63e9b635609bad67d429129712d2ea7992a32e6f",
+    "cuav_imu_forward_mono.yaml": "a1d0ddf29e5710c162e2fed0b83b1a7bacc39eccc9681f773075d4887c92adbd",
+    "cuav_imu_forward_stereo.yaml": "edce04fb02041b73fe830f66f3286d3ae95408b9dd87e1ae2d471112bfa67016",
+    "d435i_imu_mono.yaml": "7036821af0e76aa9eae4fcd2497fd3186895204b266b060aa985214588d7c66b",
+    "d435i_imu_stereo.yaml": "5fac077eb860c19f95ecb8f76a65dd968a27d5782b353443801a42a7364b5b79"
+  }
+}

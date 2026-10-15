@@ -72,6 +72,7 @@ class IntegrationBase
         Vector3d un_acc_0 = delta_q * (_acc_0 - linearized_ba);
         Vector3d un_gyr = 0.5 * (_gyr_0 + _gyr_1) - linearized_bg;
         result_delta_q = delta_q * Quaterniond(1, un_gyr(0) * _dt / 2, un_gyr(1) * _dt / 2, un_gyr(2) * _dt / 2);
+        result_delta_q.normalize(); // normalize before rotating the right endpoint
         Vector3d un_acc_1 = result_delta_q * (_acc_1 - linearized_ba);
         Vector3d un_acc = 0.5 * (un_acc_0 + un_acc_1);
         result_delta_p = delta_p + delta_v * _dt + 0.5 * un_acc * _dt * _dt;
@@ -134,8 +135,10 @@ class IntegrationBase
             Eigen::Matrix<double, 18, 18> step_noise = noise;
             if (IMU_NOISE_IS_DENSITY)
             {
-                // Each midpoint endpoint has a 0.5 weight, so the two independent
-                // measurement blocks each receive 2/dt. Bias driving noise uses 1/dt.
+                // Legacy per-step independent-endpoint convention: 2/dt reproduces
+                // the chosen single-step density weight. It does NOT preserve the
+                // covariance of a raw sample reused by successive midpoint steps.
+                // Bias driving blocks use 1/dt; the flapping branch uses a separate model.
                 const double measurement_scale = 2.0 / _dt;
                 const double random_walk_scale = 1.0 / _dt;
                 step_noise.block<12, 12>(0, 0) *= measurement_scale;

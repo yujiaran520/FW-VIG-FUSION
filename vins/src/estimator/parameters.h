@@ -33,19 +33,27 @@ extern double MIN_PARALLAX;
 extern int ESTIMATE_EXTRINSIC;
 
 extern int USE_GPU;
+// USE_GPU selects corner detection; USE_GPU_ACC_FLOW selects temporal/stereo optical flow.
 extern int USE_GPU_ACC_FLOW;
 extern int USE_GPU_CERES;
 
 extern Eigen::Vector3d ACC_N, ACC_W;
 extern Eigen::Vector3d GYR_N, GYR_W;
+// Noise parameters are standard deviations, not variances. Density mode converts
+// them using each branch's declared sample/process model; these branches differ.
 extern int IMU_NOISE_IS_DENSITY;
 extern double FOCAL_LENGTH;
 extern double FREQ;
+// FREQ is the backend input schedule (Hz, 0 = all valid frames), not sensor/wing frequency.
 extern int DIAGNOSTICS;
+extern int MECHANISM_DIAGNOSTICS;
+extern int ABLATION_FORCE_OLDEST;
 
 extern std::vector<Eigen::Matrix3d> RIC;
 extern std::vector<Eigen::Vector3d> TIC;
+// RIC/TIC map camera coordinates into the IMU/body frame, unlike Kalibr T_cam_imu.
 extern Eigen::Vector3d G;
+// Physical gravity is -G; nominal dynamics subtract G (body orientation is body->world).
 
 extern double BIAS_ACC_THRESHOLD;
 extern double BIAS_GYR_THRESHOLD;
@@ -72,6 +80,7 @@ extern std::vector<std::string> CAM_NAMES;
 extern int MAX_CNT;
 extern int MIN_DIST;
 extern double F_THRESHOLD;
+// Used only by rejectWithF(), which is currently not called by trackImage().
 extern int SHOW_TRACK;
 extern int FLOW_BACK;
 

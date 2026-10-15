@@ -24,8 +24,6 @@
 #include "ThirdParty/DBoW/DBoW2.h"
 #include "ThirdParty/DVision/DVision.h"
 
-#define MIN_LOOP_NUM 25
-
 using namespace Eigen;
 using namespace std;
 using namespace DVision;
@@ -109,7 +107,12 @@ public:
 	int sequence;
 
 	bool has_loop;
+	// Per-keyframe diagnostics; no influence on retrieval or geometric acceptance.
+	std::string loop_reason="not_queried";
+	int retrieval_count=0, brief_match_count=0, pnp_inlier_count=0;
+	double best_bow_score=0., secondary_bow_score=0.;
+	double extraction_ms=0., query_ms=0., matching_ms=0., pnp_ms=0.;
+	double loop_yaw_deg=0., loop_translation_m=0.;
 	int loop_index;
 	Eigen::Matrix<double, 8, 1 > loop_info;
 };
-
