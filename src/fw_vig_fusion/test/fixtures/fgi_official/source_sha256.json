@@ -1,0 +1,8 @@
+{
+  "origin": "FGI Masala official sensor calibration bundled with the original dataset; unchanged bytes",
+  "sha256": {
+    "left_camera.yaml": "2e2a56a151c0d6b83d2cc63d1177859201239ce570fb61ec6f8b40f230dc2b24",
+    "right_camera.yaml": "5e8a0592710c2e3f2ab4655e6ccf27c9cd4981b473e9120ce6ab25af9159e38b",
+    "imu.yaml": "3d44f61b45092fbfb26e7d5cb15a8d62634bed7dd6b47e0da60466d77db6a732"
+  }
+}

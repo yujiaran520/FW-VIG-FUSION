@@ -1,0 +1,69 @@
+%YAML:1.0
+---
+# FGI Masala 2021: Basler stereo (0.30m baseline) + Xsens MTi-680G.
+# Calibration source: data/ROS1/FGI_Masala/{left_camera,right_camera,imu}.yaml.
+# New dataset configuration only; existing FWAF/EuRoC settings are untouched.
+imu: 1
+num_of_cam: 2
+imu_topic: "/imu/imu/data"
+image0_topic: "/left/downsample_raw"
+image1_topic: "/right/downsample_raw"
+# Relative to workspace root when launched by fw_vig_fusion.
+output_path: "results/FGI_Masala/60_2/vins"
+cam0_calib: "left.yaml"
+cam1_calib: "right.yaml"
+image_width: 612
+image_height: 512
+
+use_gpu: 0
+use_gpu_acc_flow: 0
+use_gpu_ceres: 0
+estimate_extrinsic: 0
+# Official T_BS maps sensor -> body. Official IMU T_BS is identity, so
+# body_T_cam = inverse(T_B_imu) * T_B_cam = T_B_cam. Do NOT invert twice.
+body_T_cam0: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: d
+   data: [0.00555786, 0.99997899, -0.00333593, 0.00073847,
+          0.99994638, -0.00552847, 0.00875655, 0.00003206,
+          0.00873793, -0.00338442, -0.9999561, 0.0001082,
+          0., 0., 0., 1.]
+body_T_cam1: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: d
+   data: [0.00332251, 0.99999448, -0.00007687, 0.00215741,
+          0.9999335, -0.00332146, 0.01104404, 0.30027538,
+          0.01104372, -0.00011356, -0.99993901, -0.0014825,
+          0., 0., 0., 1.]
+
+multiple_thread: 1
+max_cnt: 150
+min_dist: 30
+freq: 16
+F_threshold: 1.0
+show_track: 0
+flow_back: 1
+max_solver_time: 0.04
+max_num_iterations: 8
+keyframe_parallax: 10.0
+
+# Published continuous-time IMU densities, not per-sample standard deviations.
+imu_noise_is_density: 1
+acc_n: 9.1250479353131696e-03
+gyr_n: 1.9425812268625707e-03
+acc_w: 1.3059510861758910e-04
+gyr_w: 3.9570963198826466e-05
+g_norm: 9.81
+# No calibrated camera-IMU time offset is supplied by this download.
+# Zero is an explicit initial assumption, not a claim of verified synchronization.
+estimate_td: 0
+td: 0.0
+
+# No flapping hardware assumptions, mono-only initialization or loop closure.
+flapping_preintegration_enabled: 0
+structureless_initialization: 0
+loop_closure_enabled: 0
+load_previous_pose_graph: 0
+save_image: 0

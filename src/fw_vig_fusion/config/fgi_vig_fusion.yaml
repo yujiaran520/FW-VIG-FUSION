@@ -1,0 +1,198 @@
+# FGI_Masala专用配置；不是扑翼数据验证配置。参数依据见 VPS参数设置说明.md。
+# 路径相对workspace_root；原相机/IMU标定保持只读。发布配置不含凭据；通过MAPBOX_ACCESS_TOKEN环境变量提供。
+schema_version: 2
+profile:
+  dataset: FGI_Masala
+  ready: true
+  status: tested_on_fgi
+workspace_root: ../../..
+use_sim_time: true
+
+vins:
+  enabled: true
+  package: fw_vins
+  executable: fw_vins_node
+  config_file: src/FW-VINS/config/FGI_Masala/fgi_mono_imu_gpu.yaml
+  odometry_topic: /odometry
+  ukf_input_frequency_hz: 0.0            # Forward all VIO; never changes the VINS schedule.
+  ukf_input_topic: /odometry/vio_ukf
+  allow_result_overwrite: false
+
+vps:
+  # 一、通用选项：后端选择、输入输出、地图，以及两类后端共用的运行参数。
+  enabled: true
+  backend: classical                   # classical | onnx
+  camera_topic: ""                     # Read image0_topic from the referenced VINS config.
+  camera_compressed: false
+  reference_image: data/maps/FGI_Masala/mapbox_z18_utm35.tif
+  map:
+    source: mapbox                     # offline | mapbox; startup never downloads maps.
+    mapbox:
+      download_approved: false         # A token is not authorization to download/use imagery.
+      access_token: "" 
+      token_env: MAPBOX_ACCESS_TOKEN
+      bounds_wgs84: [24.5407076020, 60.1586034777, 24.5504222980, 60.1627595223]
+      zoom: 18
+      target_epsg: 32635
+      resolution_m: 0.3
+      max_tiles: 128
+      max_source_pixels: 16777216
+      max_output_pixels: 16777216
+      cache_days: 0.5
+      timeout_s: 20.0
+      retries: 2
+  frame_id: map
+  origin_override: false
+  origin_easting: 0.0
+  origin_northing: 0.0
+  output_topic: /odometry/vps
+  ground_topic: /odometry/vps_ground
+  common:
+    schedule:
+      match_interval_ms: 1000.0
+      opencv_threads: 6
+    image:
+      roi_size: 0                       # 不裁剪查询图；不修改传感器原始像素。
+      query_scale: 1.0                   # 当前统一实现要求1.0。
+      clahe_clip_limit: 0.0
+    search:                             # 对应节点alignment_*，不是根级VINS→地图alignment。
+      budget_ms: 900.0                   # 软准入预算，不可中断已启动推理。
+      max_attempts: 3
+      ambiguity_radius_px: 30.0
+      initial_cost_ms: 250.0
+      audit_interval_s: 5.0
+      fast_min_confirmed: 3
+      fast_inliers: 30
+      fast_inlier_ratio: 0.5
+      fast_coverage: 0.15
+      fast_reprojection_px: 2.0
+      fast_displacement_fraction: 0.15
+      fast_rotation_deg: 5.0
+      fast_max_age_s: 2.5
+      tile_step_fraction: 0.125
+      tile_angle_deg: 5.0
+    template:                           # 对应节点kernel_*；大小/坐标为原地图像素。
+      size_px: 300
+      max_size_px: 900
+      output_width: 0                    # 0=与查询图同宽，不等于降低网络输入分辨率。
+      rotation_history: 10
+      max_rotation_change_deg: 30.0
+      rotation_std_deg: 15.0
+      grow_fill_ratio: 0.85
+      grow_factor: 1.25
+      reset_failures: 5
+      timeout_s: 5.0
+      failure_growth_interval: 2
+    quality:
+      min_inliers: 20
+      min_inlier_ratio: 0.3
+      ransac_threshold_px: 3.0
+      min_inlier_coverage: 0.08
+      max_jacobian_condition: 2.5
+      scale_tolerance_factor: 1.8
+      max_center_extrapolation_ratio: 0.15
+      confirmation_frames: 2
+      max_confirmation_gap_s: 3.0
+      max_ground_speed_m_s: 15.0
+      position_jump_slack_m: 10.0
+      position_covariance_xy: 4.0
+    prediction:                         # 共享VINS辅助；不是第三种特征匹配后端。
+      enabled: false                    # 本轮收益有限且覆盖退化，保留默认关闭。
+      topic: /odometry/vio               # 已对齐map的VINS，不是原始/odometry。
+      frame_id: map
+      max_age_s: 0.35
+      max_anchor_age_s: 3.0
+      max_sync_gap_s: 0.2
+      history_s: 10.0
+      min_samples: 6
+      min_radius_m: 5.0
+      max_radius_m: 25.0
+      max_speed_m_s: 15.0
+      max_acceleration_m_s2: 10.0
+      max_yaw_rate_deg_s: 90.0
+      max_position_variance_m2: 100.0
+      drift_m_s: 0.5
+      sigma_multiplier: 3.0
+      cooldown_s: 2.0
+
+  # 二、传统参数：仅backend=classical时使用。
+  classical:                            # RootSIFT需同时将hamming_backend改为cpu。
+    detector: akaze
+    hamming_backend: cuda              # 不可用时明确报错，不偷偷退回CPU。
+    akaze_threshold: 0.0003
+    sift_contrast_threshold: 0.02
+    max_features: 16000
+    ratio_threshold: 0.75              # 不作用于LightGlue。
+  # 三、深度学习参数：仅backend=onnx时使用。
+  onnx:
+    onnx_superpoint_path: ThirdParty/supervins_onnx/models/superpoint.onnx
+    onnx_lightglue_path: ThirdParty/supervins_onnx/models/superpoint_lightglue_fused.onnx
+    onnx_max_edge: 1024
+    onnx_max_keypoints: 512
+    onnx_keypoint_selection: score      # score保留原基线；grid为候选池内均匀选点，验证后再决定默认值。
+    onnx_selection_pool_size: 1024      # grid先提取固定高分候选池，再选768/512；不改变模型。
+    onnx_grid_rows: 6
+    onnx_grid_cols: 8
+    onnx_match_threshold: 0.5
+    onnx_gpu_mem_limit_mb: 512           # Per-session arena limit, not a total memory guarantee.
+    onnx_min_keypoints: 256
+    onnx_tracking_enabled: false        # 第二步实验开关；稳定时尝试SuperPoint双向近邻，失败同曝光回LightGlue。
+    onnx_tracking_refresh_s: 3.0        # 距上次LightGlue已确认输出达到3秒强制刷新；轻量输出不续期。
+    onnx_tracking_ratio: 0.8            # 归一化描述子的L2最近／次近比，不是传统ratio或LightGlue阈值。
+    onnx_tracking_min_similarity: 0.7   # 双向近邻的余弦相似度下限；仍过原几何与双曝光确认。
+
+preprocessing:
+  enabled: true
+  use_gpu: true
+
+experiment:                            # Replay source/window; never loads GNSS or truth.
+  bag: data/ROS2/FGI_Masala/60_2
+  playback_rate: 1.0
+  rviz: false
+  loop_closure: false
+  cruise_start_s: 40.0
+  cruise_end_s: 350.0
+
+geometry:
+  enabled: true
+  height_mode: constant_cruise
+  height_m: 60.0                       # Nominal AGL prior, not measured flight-wide altitude.
+  height_sigma_m: 10.0
+  attitude_sigma_deg: 1.0
+  max_off_nadir_deg: 25.0
+
+alignment:
+  mode: auto_motion                   # Frozen SE(2) from VINS/VPS motion, never GNSS.
+  yaw_deg: 0.0
+  min_pairs: 12
+  min_baseline_m: 20.0
+  inlier_threshold_m: 4.0
+  max_rms_m: 3.0
+  max_yaw_std_deg: 10.0
+  max_pairs: 80
+  max_calibration_seconds: 60.0
+  scale_ratio_min: 0.7
+  scale_ratio_max: 1.3
+  max_sync_error_s: 0.15
+  history_seconds: 20.0
+  position_variance_m2: 25.0            # Engineering priors; not VINS posterior covariance.
+  velocity_variance_m2_s2: 0.25
+  output_topic: /odometry/vio
+
+ukf:
+  frequency: 20.0
+  measurement_delay_s: 1.0
+  sensor_timeout_s: 3.0
+  max_queue_size: 2000
+  vio_fuse_position: false
+  vps_soft_frames: 1
+  vps_chi2_threshold: 9.21
+  output_topic: /fused/odometry
+  process_noise_covariance: [0.01, 0.0, 0.0, 0.0,
+                             0.0, 0.01, 0.0, 0.0,
+                             0.0, 0.0, 0.1, 0.0,
+                             0.0, 0.0, 0.0, 0.1]
+  initial_estimate_covariance: [4.0, 0.0, 0.0, 0.0,
+                                0.0, 4.0, 0.0, 0.0,
+                                0.0, 0.0, 1.0, 0.0,
+                                0.0, 0.0, 0.0, 1.0]
