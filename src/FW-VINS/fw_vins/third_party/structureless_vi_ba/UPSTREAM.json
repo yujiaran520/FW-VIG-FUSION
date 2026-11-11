@@ -1,0 +1,24 @@
+{
+  "repository": "https://github.com/BurhanMuhyiddin/DRT-VIO-INIT-Structureless-VI-BA",
+  "commit": "1ef55a9310023e38d1c970d7302d16597ef4e3f0",
+  "license": "GPL-3.0",
+  "files_sha256": {
+    "upstream/LICENSE": "5f9e6b5b03ffdde3c6940d6357d7f4fbf42b52ddd5e147a37199db58f8b83cc5",
+    "upstream/README.md": "79b1b359310b965e19b49604675fcfc337a1caacf4d15c98b4e10f97b67540e4",
+    "upstream/include/IMU/basicTypes.hpp": "453b058576dd9a7d39eac762a0488e9e5a1ced4949328ac71056cc78463b5b30",
+    "upstream/include/IMU/imuPreintegrated.hpp": "a6996ceb01c71542ba893b56c7323914f149d584c24be4e0307adcd8344b8e08",
+    "upstream/include/factor/epipolar_contraint_factor.h": "61070c84ba667d5eb6ebb097c53417cfa1dc1e89c53c01b8e0d4b9d2e667d91c",
+    "upstream/include/factor/imuIntegFactor.h": "bee82cfd5c4cf85d02bc7d6eb99dda2fc54d669dc0012cbbf8f865aaf3b30c71",
+    "upstream/include/factor/pose_so3_local_parametrization.h": "975a7b14db3a831023d465220329c6c3dbbae34f6fbe14eb3aa7739ff671c8db",
+    "upstream/include/factor/se3.hpp": "2eea6f9fbe7aa6fbc7573197618f070c0f4021c11184dc6aa2063a72fc86342e",
+    "upstream/include/structureless_vi_ba/structureless_vi_ba.h": "87b51e5998ee3fa71fa7ee1c61bc9a3134d676494849ac3a406d99ab62392d66",
+    "upstream/include/utils/eigenUtils.hpp": "39f4dcd8d896181c6796ff385a18f6694f85f60488c8beebf4ac80fad8054def",
+    "upstream/src/IMU/imuPreintegrated.cpp": "effc934e0161625ef56feafb538ab0276fca6a7527bc3ff4c38cf255bf00f3de",
+    "upstream/src/factor/epipolar_contraint_factor.cpp": "bf8d9d340cf39c0f7380f3e993f89405cf291d9783ff5f987c27cfc810ca92aa",
+    "upstream/src/factor/imuIntegFactor.cc": "e89b5e1850299e0b7ae585faf32fb0fc185ff886850eeaed45cd0b6e50ceb679",
+    "upstream/src/factor/pose_so3_local_parametrization.cpp": "05037471185fe9da0a0c1db3253904543bfcdce2dd1266c4a9b5ced30d316e6c",
+    "upstream/src/initMethod/drtLooselyCoupled.cpp": "6b4a0d825ad9a359e7760a082954ab62f6ff824553a1e2e429badbe626d778ac",
+    "upstream/src/initMethod/drtTightlyCoupled.cpp": "2cd32cdfa45f53c7c308dd4141cedc0b233dec90dbb55b0c0518a2f219d77658",
+    "upstream/src/structureless_vi_ba/structureless_vi_ba.cpp": "4fce78fae913373e9ff2540eb893c0db770a41078b2003fa27e35a93da6e5b84"
+  }
+}

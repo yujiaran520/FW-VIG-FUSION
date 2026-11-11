@@ -1,0 +1,17 @@
+%YAML:1.0
+---
+# FGI official right_camera.yaml: raw (not rectified) 612x512 images.
+model_type: PINHOLE
+camera_name: fgi_basler_right
+image_width: 612
+image_height: 512
+distortion_parameters:
+   k1: -0.17142203909651055
+   k2: 0.07427102814683195
+   p1: 0.00013522240812824837
+   p2: 7.182088104512626e-05
+projection_parameters:
+   fx: 446.38011635796755
+   fy: 445.88719476806966
+   cx: 306.68683920642184
+   cy: 246.3972559515397

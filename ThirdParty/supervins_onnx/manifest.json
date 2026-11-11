@@ -1,0 +1,599 @@
+{
+  "source_read_only": true,
+  "files": [
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_backend_base.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_backend_base.h",
+      "sha256": "92bc7a3580648e413188785a963798cf39d1bd7c9cc8b6cbe90462555cac22f3",
+      "bytes": 5631
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/backend/backend_descriptor.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/backend/backend_descriptor.h",
+      "sha256": "ea424fb4aa608b521d00892b6eca6e3361922e2ed52efdebd67a60629e7e0b0b",
+      "bytes": 4225
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/backend/execution_helpers.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/backend/execution_helpers.h",
+      "sha256": "8581656021c37b4a20875aaf36376e3664989422792a77ce4ea3792f3b8655af",
+      "bytes": 1999
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/backend/kernel_cache.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/backend/kernel_cache.h",
+      "sha256": "bafe04d0f2435c14eb35f2052f0ad583bcb3a1afc64f5e482b2d751474474228",
+      "bytes": 4004
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/backend/plan_helpers.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/backend/plan_helpers.h",
+      "sha256": "f670c73bd3e8571da54a29b7ab45758664c2c18261f5640681550f99c296e90d",
+      "bytes": 2537
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/context.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/context.h",
+      "sha256": "420059f5cac3f98bf6b3a2cb96a417af6c2d0b7e4f203e3cdfcf3da554f8d07a",
+      "bytes": 1986
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/cudnn_interface.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/cudnn_interface.h",
+      "sha256": "b526cb05d3f49b4899b7d6c0e87b4db3b03b8603ce0e6bbd8dd5aa23f5c2acef",
+      "bytes": 8623
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/graph_helpers.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/graph_helpers.h",
+      "sha256": "c2736bad15508611984f67a3fdc5f77340500d535e62cd4219b106906d42f59b",
+      "bytes": 17998
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/graph_interface.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/graph_interface.h",
+      "sha256": "8aa4f6ac2a3752fa4f459069f95cc656e07f50eee07c0689703126e3a2ecfd8e",
+      "bytes": 82966
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/graph_properties.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/graph_properties.h",
+      "sha256": "3c75b3d074b3f12020e88c5d18d825d6f98cccfce36950dcd1c25275ef51e806",
+      "bytes": 64809
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/batchnorm.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/batchnorm.h",
+      "sha256": "721ba7e9a4270b6133e5617d8587961826451377094d6956f968d8e8ad97091b",
+      "bytes": 8610
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/batchnorm_inference.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/batchnorm_inference.h",
+      "sha256": "52e3fc1c0a635ed70058675af92ddc5a901ff10972b19f32cf061dec89f81c3e",
+      "bytes": 5274
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/bn_finalize.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/bn_finalize.h",
+      "sha256": "c4f287f01ad05db94733037a3be9d22ccdcd5ed52a9421c71d7aad6ef95165b8",
+      "bytes": 8153
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/conv_dgrad.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/conv_dgrad.h",
+      "sha256": "2ff2c877aa7d8dfa590450c191298e53f3c2e7bde51fe665ee04caa5bbb93013",
+      "bytes": 6399
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/conv_fprop.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/conv_fprop.h",
+      "sha256": "f4bf9c92a14f7baaf04db053c1d1b784f17d41feedc5ae9ee5c5374664f66b57",
+      "bytes": 7084
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/conv_wgrad.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/conv_wgrad.h",
+      "sha256": "d960c5ab9eb10d895c80a8cf8f1fe45ae5ee6e359b008c8b861f6886dcb86fe8",
+      "bytes": 6119
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/dbn.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/dbn.h",
+      "sha256": "9dc5fddb0035c86b6ce031ae99a087318618770debea44d428021f677419756a",
+      "bytes": 6714
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/dbn_weight.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/dbn_weight.h",
+      "sha256": "92f38598e51ee21e1fd0c9b28875897e3a040de575e265580adc84fb1258a2d2",
+      "bytes": 7149
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/dln.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/dln.h",
+      "sha256": "d96dd2df12abaa52958d5f5887e6a38d989c1a4915305a5ac1f710f6184172c0",
+      "bytes": 7505
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/genstats.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/genstats.h",
+      "sha256": "45674b97cdffd28d8d61579c6f14d7a7e6393ea95f16447ebe33cc170163d01e",
+      "bytes": 4981
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/instancenorm.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/instancenorm.h",
+      "sha256": "f4d30ae107d60adccbfcfb40b3c849d2b6e68ceee41cc32912be9a8381dec134",
+      "bytes": 14012
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/layernorm.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/layernorm.h",
+      "sha256": "0ddc885f44e3364685869bc3e6a307756b23bf89abebfc5cbf4320348a7c0321",
+      "bytes": 8980
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/matmul.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/matmul.h",
+      "sha256": "472db9f9f1159bc0b3379cd5b07f9633e5a46ff92806a972a5c5906ec2cecc3d",
+      "bytes": 8465
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/matmul_fp8.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/matmul_fp8.h",
+      "sha256": "860a447cbab7d6a8077afe640184bf5156de6ae16d9e4392b2f1274786010970",
+      "bytes": 4623
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/pointwise.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/pointwise.h",
+      "sha256": "78ab63024e205887534d19568fb296e5183a1989ce1501a6eebba72e8f2c7b3f",
+      "bytes": 10301
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/reduction.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/reduction.h",
+      "sha256": "1982489c508a472330f9a417a0f0a106709fcf6a22c27d47a979a5e59339fd1e",
+      "bytes": 5250
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/resample.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/resample.h",
+      "sha256": "6ce99fb1bc07f2ff64480892b6ae6c147dc0a3c3f8476bf85ac40a257627f600",
+      "bytes": 8356
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/reshape.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/reshape.h",
+      "sha256": "6f1213725b9c947fff23015f5efc67e729924f20a0ddd14bf837b4a657fcfed1",
+      "bytes": 4666
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/rmsnorm.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/rmsnorm.h",
+      "sha256": "8a9a8233b8dfcf2ba7a76588ba6f855866c5c7a0bae4a2e38b55698c138746f7",
+      "bytes": 13428
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/rng.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/rng.h",
+      "sha256": "0f919f2b09943dcee67b4c2802a392cda989d5afbf640ba6907365824561e53f",
+      "bytes": 6185
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/scaled_dot_product_flash_attention.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/scaled_dot_product_flash_attention.h",
+      "sha256": "9ba6fd0776e6ca19a98b50ce80c40d25f1a6cd8fb5b1126274f4c397a92877e8",
+      "bytes": 91512
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/sdpa_fp8.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/sdpa_fp8.h",
+      "sha256": "0b1791008b6ef58d18cafe08a24997145dba7d480090f94733c30262115666c9",
+      "bytes": 26155
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/sdpa_fp8_bwd.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/sdpa_fp8_bwd.h",
+      "sha256": "394e65d85012681e79e626dab59a5ddd516bac8bf4de53e6d53a7cb40fae2962",
+      "bytes": 28527
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/slice.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/slice.h",
+      "sha256": "2fef49e93a3e8c689ebafc2ce1921a566e00674d27bb8cc7b217f4403bbb4f4f",
+      "bytes": 4553
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node/softmax.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node/softmax.h",
+      "sha256": "2f0edec48f39cf97232c3ce32b25878bd4468ffd8e352274ab7d454c301ce469",
+      "bytes": 6834
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/node_interface.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/node_interface.h",
+      "sha256": "3187c5fc83d770ca8d3b29afe5cffe3881f88cf02fb3e92e583a2141716fae7c",
+      "bytes": 15602
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/plans.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/plans.h",
+      "sha256": "7ecb0c708eb82985d10d38d5d1a9e692d46aabcd67de7bcf0706caaff65cb808",
+      "bytes": 28443
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/thirdparty/nlohmann/LICENSE.MIT",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/thirdparty/nlohmann/LICENSE.MIT",
+      "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14",
+      "bytes": 1076
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/thirdparty/nlohmann/json.hpp",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/thirdparty/nlohmann/json.hpp",
+      "sha256": "d4e99c3ed351450f11b27c1707ad2edd9676fcae0efb50b6a18af6025140ce36",
+      "bytes": 920284
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend/utils/serialize.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend/utils/serialize.h",
+      "sha256": "1b4a967fd0a57539863fb9cc06a9fb20226cc46a8330259b0731585cad64c806",
+      "bytes": 28691
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend.h",
+      "sha256": "cfe8c2e9bec0894fab2040c3fa875d8b2e8bff285958331d7e689b5f074b6ab7",
+      "bytes": 6651
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_ConvDesc.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_ConvDesc.h",
+      "sha256": "bec0312e2939e12db720421bf295fbea00660283beb27ca66be7d74dfbc7e28f",
+      "bytes": 15012
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Engine.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Engine.h",
+      "sha256": "7357d95e00a3de32d43ebd7e728026d3bf652a60f9c30a4affcd6d4f2f93413c",
+      "bytes": 12981
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_EngineConfig.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_EngineConfig.h",
+      "sha256": "5620a2bed62fa3a2062e6687785bb2890854e928c8f220e2937088f7c3397a78",
+      "bytes": 10455
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_EngineConfigGenerator.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_EngineConfigGenerator.h",
+      "sha256": "18f215458140ee3047a383ffe30e3a8e0cb8ca0a04c275759bea208fde995622",
+      "bytes": 5487
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_EngineFallbackList.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_EngineFallbackList.h",
+      "sha256": "193b99cde1b00f7873baabdd65a84a2b31f1ad15424c1375fe619d103c33f6c1",
+      "bytes": 7379
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Errata.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Errata.h",
+      "sha256": "7eec818011e4eace4d24453c850b827e4af6c637d58401e08b1708a50e7bf3d5",
+      "bytes": 12697
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_ExecutionPlan.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_ExecutionPlan.h",
+      "sha256": "69755b994383c5bab828a42695b472e92f8f70d745a28e097481bbd6ffb901aa",
+      "bytes": 29127
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_ExecutionPlanCache.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_ExecutionPlanCache.h",
+      "sha256": "b4276725fcb4cf43fbf24c3660a88ac6c78d04291acd04a9d1e3156bba690078",
+      "bytes": 7597
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Filters.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Filters.h",
+      "sha256": "40883b22f6eaf5040c2d02f1b0bb3eb2abf8d26915d58375e5e95261a42b528b",
+      "bytes": 4651
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Heuristics.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Heuristics.h",
+      "sha256": "01b5a2802b7f9e47f4dba301eea194cc262a249689f924e471957cc796ab06ea",
+      "bytes": 19250
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Logging.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Logging.h",
+      "sha256": "7280617f41d420273d6fcbe17f65e524a00eac75def2cd03599aa2b73d6bb957",
+      "bytes": 3930
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_MatMulDesc.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_MatMulDesc.h",
+      "sha256": "51a04bfc78f617baedede31498d72ebdcb86a80cc0b4c4cd262f20818e33aeba",
+      "bytes": 7215
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Operation.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Operation.h",
+      "sha256": "adab179b376e91639044f99e0eb7646779b4ee585100bd3c43e126620246bec9",
+      "bytes": 138555
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_OperationGraph.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_OperationGraph.h",
+      "sha256": "acbc7122f6662c5ed528e185cdde5dc8badf87c11de15a412df8320d237e641c",
+      "bytes": 11547
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_PointWiseDesc.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_PointWiseDesc.h",
+      "sha256": "447a2cd82dfd1940daec6399a7259f0591ee957d88ee269a4e21d3ee589085e8",
+      "bytes": 17208
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_ReductionDesc.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_ReductionDesc.h",
+      "sha256": "1a347de70d05125960fb6d021f0401b37748976fbc5ce52109aca5e248d54e02",
+      "bytes": 7820
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Reorder_Tensor.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Reorder_Tensor.h",
+      "sha256": "e0c92c79506627c3acc006730b73d42471ecd149856b0a7f5d4c808b5e670984",
+      "bytes": 4270
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Resample.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Resample.h",
+      "sha256": "ac374dda81da85af6e2a82deeed7d96e1fcb9f8f329d6e2c05830c8e72b1d2f2",
+      "bytes": 19711
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Rng.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Rng.h",
+      "sha256": "0437153c21c52ac0d34ac583652b2f9cbe13c2c7d14cad7ccad974bd63ef6b1e",
+      "bytes": 12311
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_Tensor.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_Tensor.h",
+      "sha256": "916f4e0bc97a5ad91fbb0f8adea32a0eb9aeb5856aa8fea0efdec416afdbbce7",
+      "bytes": 21273
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_VariantPack.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_VariantPack.h",
+      "sha256": "e33727c51e0f300e2bb92f6a3bf4fa8946cf004a8a269ff691e2113662c83cc6",
+      "bytes": 7904
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_find_plan.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_find_plan.h",
+      "sha256": "a27bbfaa5352f9be32891faf2c7095a0b1ea950cdda9588e84fcc47cdbae4e30",
+      "bytes": 7389
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_get_plan.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_get_plan.h",
+      "sha256": "a5d8061f4d14b80288d0d81659af4ed57b8d3090aa1e31df4a2682695ce6ab52",
+      "bytes": 2480
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_shim.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_shim.h",
+      "sha256": "1e9b95befd7b1effa9643a9ea40a6ff09f93c02302a07d429bbb74c71d7f7716",
+      "bytes": 12394
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_utils.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_utils.h",
+      "sha256": "6f2713937f2d9c404a6e6b2fa1bfaaa809034672ba763a2fd7c198ec3592a0d6",
+      "bytes": 82981
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/cudnn_frontend_version.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/cudnn_frontend_version.h",
+      "sha256": "92bfafef7e5403c4b94a41e09359d1d43b7c7dfe92807284838da7a554e2e709",
+      "bytes": 1427
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/core/providers/cuda/cuda_context.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/core/providers/cuda/cuda_context.h",
+      "sha256": "d34d1fa993d23b55f7964179dc94feccd566fe65c1a3e380abf2a9df620a307e",
+      "bytes": 4123
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/core/providers/cuda/cuda_resource.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/core/providers/cuda/cuda_resource.h",
+      "sha256": "2ece8edb26f2bcca89c3fc495cd27f7ae6520bbe93fb1d55d8fe50b9be8cd82f",
+      "bytes": 581
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/core/providers/custom_op_context.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/core/providers/custom_op_context.h",
+      "sha256": "c1f2a96c0de1978b0f2fbf60bf1b2d50c6412d487c1f5d68ac5ffa8e01b46ee4",
+      "bytes": 296
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/core/providers/resource.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/core/providers/resource.h",
+      "sha256": "7ee6117bffd2aad1f6a4865d88c0a2ae39964c757be0693b8569ac7000a1d13c",
+      "bytes": 360
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/cpu_provider_factory.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/cpu_provider_factory.h",
+      "sha256": "0de52d129c718c07ee71a16b4953d8d483df019746a11caad77a0650a2f4ed47",
+      "bytes": 397
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/onnxruntime_c_api.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/onnxruntime_c_api.h",
+      "sha256": "573a117ae6b83ead7f53da6cedaa0d7b7d9cdb45c0ba4726bac9081e67696a82",
+      "bytes": 218187
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/onnxruntime_cxx_api.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/onnxruntime_cxx_api.h",
+      "sha256": "1f5b8bcde589106bdf5f0e35dea25f8794bec1288d8aa83d875801b321cdf127",
+      "bytes": 111526
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/onnxruntime_cxx_inline.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/onnxruntime_cxx_inline.h",
+      "sha256": "45cb911ad364e61c038e3f01d324b27b15871e0c7cc80435007e4d3f5a70c43a",
+      "bytes": 81172
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/onnxruntime_float16.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/onnxruntime_float16.h",
+      "sha256": "6c4db3d1954b266c4febe413351af86cac922e3448538e7e452e51d646e56a4a",
+      "bytes": 17860
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/onnxruntime_lite_custom_op.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/onnxruntime_lite_custom_op.h",
+      "sha256": "967e36eb375e975a3b88e599129394317f790a987f266d522fbe3d02c5211fd3",
+      "bytes": 62225
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/onnxruntime_run_options_config_keys.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/onnxruntime_run_options_config_keys.h",
+      "sha256": "730910e9e78af536d0a4a5a72d408ab793bbe232054a5a4596c8200e45f3c99c",
+      "bytes": 2806
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/onnxruntime_session_options_config_keys.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/onnxruntime_session_options_config_keys.h",
+      "sha256": "a8fb19e4ddaab339e0be13ac21f2644aa517184ffe8c327dd03128bf2a8cbdff",
+      "bytes": 18714
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/include/onnxruntime/provider_options.h",
+      "copy": "ThirdParty/supervins_onnx/runtime/include/onnxruntime/provider_options.h",
+      "sha256": "cb7206ffd06ba31b9f7e5f6089a6206f0c720c10c3adcc61db7f829c86691cfc",
+      "bytes": 480
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/cmake/onnxruntime/onnxruntimeConfig.cmake",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/cmake/onnxruntime/onnxruntimeConfig.cmake",
+      "sha256": "880b8c3ceae1ac013b7442b852ae4f7674a439803a2f8dcb875f5043913e62bc",
+      "bytes": 939
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/cmake/onnxruntime/onnxruntimeConfigVersion.cmake",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/cmake/onnxruntime/onnxruntimeConfigVersion.cmake",
+      "sha256": "018e354deea52cb649ee44b7e90c9d3fd354fa9c8d953d37b0f14a473036da16",
+      "bytes": 2765
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/cmake/onnxruntime/onnxruntimeTargets-release.cmake",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/cmake/onnxruntime/onnxruntimeTargets-release.cmake",
+      "sha256": "2c1a48316c9413213be6c081cd33b418bf3a34c7388ae06164454ecfe5e9af2f",
+      "bytes": 917
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/cmake/onnxruntime/onnxruntimeTargets.cmake",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/cmake/onnxruntime/onnxruntimeTargets.cmake",
+      "sha256": "03a5b19847d83e57972f75472e1ceacd1e8898584f9fdbcfa9bbe2ffa4557974",
+      "bytes": 4226
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/libonnxruntime.so",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/libonnxruntime.so",
+      "sha256": "b8e88c826bfba6ff7909aa918c94e8045a2d9a3d94b6920746758a34bbb26c89",
+      "bytes": 21905760
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/libonnxruntime.so.1",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/libonnxruntime.so.1",
+      "sha256": "b8e88c826bfba6ff7909aa918c94e8045a2d9a3d94b6920746758a34bbb26c89",
+      "bytes": 21905760
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/libonnxruntime.so.1.20.1",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/libonnxruntime.so.1.20.1",
+      "sha256": "b8e88c826bfba6ff7909aa918c94e8045a2d9a3d94b6920746758a34bbb26c89",
+      "bytes": 21905760
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/libonnxruntime_providers_cuda.so",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/libonnxruntime_providers_cuda.so",
+      "sha256": "7db7b720c06c547425a3840fe443d2198a8891a997944050edd943a081221a4b",
+      "bytes": 121054864
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/libonnxruntime_providers_shared.so",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/libonnxruntime_providers_shared.so",
+      "sha256": "17f010075167c43743443a83494b4e318380a8d0e325e480fd98763f743a5cd4",
+      "bytes": 8168
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/install/onnxruntime-1.20.1-cuda/lib/pkgconfig/libonnxruntime.pc",
+      "copy": "ThirdParty/supervins_onnx/runtime/lib/pkgconfig/libonnxruntime.pc",
+      "sha256": "d180eab9e1859fc1ed8481c8db2b9b55d1d8d6ff2789d8efd1726c2855ec79a0",
+      "bytes": 390
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/src/SuperVINS/supervins_estimator/weights_dpl/superpoint.onnx",
+      "copy": "ThirdParty/supervins_onnx/models/superpoint.onnx",
+      "sha256": "234d12c9f523292efb34e0ca513b011050b0c052700da9c01787b9356a1138d2",
+      "bytes": 5272808
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/src/SuperVINS/supervins_estimator/weights_dpl/superpoint_lightglue_fused.onnx",
+      "copy": "ThirdParty/supervins_onnx/models/superpoint_lightglue_fused.onnx",
+      "sha256": "8463182c165254b8cf182def813160691a5f3a455d95b4346e1b3ebf8a7709cf",
+      "bytes": 45632517
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/src/SuperVINS/LICENCE",
+      "copy": "ThirdParty/supervins_onnx/upstream/SuperVINS-LICENCE",
+      "sha256": "589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2",
+      "bytes": 35141
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/src/onnxruntime-1.20.1/LICENSE",
+      "copy": "ThirdParty/supervins_onnx/upstream/ONNXRuntime-LICENSE",
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "bytes": 1073
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/ThirdParty/src/onnxruntime-1.20.1/ThirdPartyNotices.txt",
+      "copy": "ThirdParty/supervins_onnx/upstream/ONNXRuntime-ThirdPartyNotices.txt",
+      "sha256": "cf7342f7ba482ef715ae58f5f497a8d3564fa255164175aea324cd293c5701a0",
+      "bytes": 338538
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/src/SuperVINS/supervins_estimator/src/featureTracker/extractor_matcher_dpl.cpp",
+      "copy": "ThirdParty/supervins_onnx/upstream/extractor_matcher_dpl.cpp",
+      "sha256": "db152fde5dfacc4bdb3b464d22fb5078c2bf26b6f1462b7b55bbbccc6d0ca3ce",
+      "bytes": 14593
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/src/SuperVINS/supervins_estimator/src/featureTracker/extractor_matcher_dpl.h",
+      "copy": "ThirdParty/supervins_onnx/upstream/extractor_matcher_dpl.h",
+      "sha256": "bb805cd70117a5451497dc98a228ea76c8c5b5fdad46724b60b87bae28be7fe9",
+      "bytes": 2619
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/src/SuperVINS/supervins_estimator/src/featureTracker/transform_dpl.cpp",
+      "copy": "ThirdParty/supervins_onnx/upstream/transform_dpl.cpp",
+      "sha256": "096d9e22b8cc2312895f1f1cc2cbb4972254688d4a14de65bea5894102cf4cdc",
+      "bytes": 2887
+    },
+    {
+      "source": "/home/yzy/Desktop/SUPERVINS/src/SuperVINS/supervins_estimator/src/featureTracker/transform_dpl.h",
+      "copy": "ThirdParty/supervins_onnx/upstream/transform_dpl.h",
+      "sha256": "14ad019db0d810d0243cac09ba865e939dfde89bbc33c8a750a3cf3d184eff0d",
+      "bytes": 654
+    }
+  ]
+}

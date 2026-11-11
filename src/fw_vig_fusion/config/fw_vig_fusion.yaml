@@ -1,0 +1,182 @@
+# 扑翼FWAF-VID融合配置模板：尚未测试，禁止直接启动。
+# 不能把FGI的地图、60m高度、巡航窗口或下视假设当作扑翼验证结果。
+# 参数说明见 VPS参数设置说明.md；下列数值仅为代码起始值，不是FW最优参数。
+schema_version: 2
+profile:
+  dataset: FWAF-VID
+  ready: false
+  status: unvalidated_template
+  todo:
+    - 选择具体序列、相机方向和IMU来源，核验IMU滤波与同步。
+    - 填写已核验VINS配置路径，不在此复制或修改相机IMU标定。
+    - 获取对应地区的合法投影地图，不复用FGI地区或凭据。
+    - 核验俯视条件、地面模型、高度及其不确定性，不能直接套用近下视25度限制。
+    - 独立冻结回放窗口并完成验证，再显式修改ready。
+workspace_root: ../../..
+use_sim_time: true
+
+vins:
+  enabled: false
+  package: fw_vins
+  executable: fw_vins_node
+  config_file: ""                       # TODO:选择已核验的FWAF-VID VINS配置。
+  odometry_topic: /odometry
+  ukf_input_frequency_hz: 0.0
+  ukf_input_topic: /odometry/vio_ukf
+  allow_result_overwrite: false
+
+vps:
+  # 一、通用选项：可选择classical或onnx；未验证前两个运行入口均关闭。
+  enabled: false
+  backend: classical
+  camera_topic: ""
+  camera_compressed: false
+  reference_image: ""                   # TODO:本序列独立米制投影地图。
+  map:
+    source: offline
+    mapbox:
+      access_token: "" # 不从FGI复制本机凭据；准备地图必须另行授权。
+      download_approved: false
+  frame_id: map
+  origin_override: false
+  origin_easting: 0.0
+  origin_northing: 0.0
+  output_topic: /odometry/vps
+  ground_topic: /odometry/vps_ground
+  common:
+    schedule:
+      match_interval_ms: 1000.0
+      opencv_threads: 0                 # 保留库默认；不继承FGI的6线程测试设定。
+    image:
+      roi_size: 0
+      query_scale: 1.0
+      clahe_clip_limit: 0.0
+    search:
+      budget_ms: 900.0
+      max_attempts: 3
+      ambiguity_radius_px: 30.0
+      initial_cost_ms: 250.0
+      audit_interval_s: 5.0
+      fast_min_confirmed: 3
+      fast_inliers: 30
+      fast_inlier_ratio: 0.5
+      fast_coverage: 0.15
+      fast_reprojection_px: 2.0
+      fast_displacement_fraction: 0.15
+      fast_rotation_deg: 5.0
+      fast_max_age_s: 2.5
+      tile_step_fraction: 0.125
+      tile_angle_deg: 5.0
+    template:
+      size_px: 300
+      max_size_px: 900
+      output_width: 0
+      rotation_history: 10
+      max_rotation_change_deg: 30.0
+      rotation_std_deg: 15.0
+      grow_fill_ratio: 0.85
+      grow_factor: 1.25
+      reset_failures: 5
+      timeout_s: 5.0
+      failure_growth_interval: 2
+    quality:
+      min_inliers: 20
+      min_inlier_ratio: 0.3
+      ransac_threshold_px: 3.0
+      min_inlier_coverage: 0.08
+      max_jacobian_condition: 2.5
+      scale_tolerance_factor: 1.8
+      max_center_extrapolation_ratio: 0.15
+      confirmation_frames: 2
+      max_confirmation_gap_s: 3.0
+      max_ground_speed_m_s: 15.0
+      position_jump_slack_m: 10.0
+      position_covariance_xy: 2.0
+    prediction:
+      enabled: false
+      topic: /odometry/vio
+      frame_id: map
+      max_age_s: 0.35
+      max_anchor_age_s: 3.0
+      max_sync_gap_s: 0.2
+      history_s: 10.0
+      min_samples: 6
+      min_radius_m: 5.0
+      max_radius_m: 25.0
+      max_speed_m_s: 15.0
+      max_acceleration_m_s2: 10.0
+      max_yaw_rate_deg_s: 90.0
+      max_position_variance_m2: 100.0
+      drift_m_s: 0.5
+      sigma_multiplier: 3.0
+      cooldown_s: 2.0
+
+  # 二、传统参数：代码起始值，不沿用FGI专用的较低AKAZE阈值和16000点上限。
+  classical:
+    detector: akaze
+    hamming_backend: cpu
+    akaze_threshold: 0.001
+    sift_contrast_threshold: 0.02
+    max_features: 12000
+    ratio_threshold: 0.75
+
+  # 三、深度学习参数：共享模型路径，不代表已在扑翼影像上验证。
+  onnx:
+    onnx_superpoint_path: ThirdParty/supervins_onnx/models/superpoint.onnx
+    onnx_lightglue_path: ThirdParty/supervins_onnx/models/superpoint_lightglue_fused.onnx
+    onnx_max_edge: 1024
+    onnx_max_keypoints: 1024
+    onnx_match_threshold: 0.5
+    onnx_gpu_mem_limit_mb: 512
+    onnx_min_keypoints: 256
+
+preprocessing:
+  enabled: false
+  use_gpu: true
+
+# TODO:不预填FGI bag、时间原点、巡航窗口或60m高度。
+experiment: null
+geometry:
+  enabled: false
+  height_mode: constant_cruise
+  height_m: null
+  height_sigma_m: null
+  attitude_sigma_deg: null
+  max_off_nadir_deg: null
+
+# 以下为工程起始值，不是扑翼对齐/UKF验证结论；ready=false时不会启动节点。
+alignment:
+  mode: auto_motion
+  yaw_deg: 0.0
+  min_pairs: 12
+  min_baseline_m: 20.0
+  inlier_threshold_m: 4.0
+  max_rms_m: 3.0
+  max_yaw_std_deg: 10.0
+  max_pairs: 80
+  max_calibration_seconds: 60.0
+  scale_ratio_min: 0.7
+  scale_ratio_max: 1.3
+  max_sync_error_s: 0.15
+  history_seconds: 20.0
+  position_variance_m2: 25.0
+  velocity_variance_m2_s2: 0.25
+  output_topic: /odometry/vio
+
+ukf:
+  frequency: 20.0
+  measurement_delay_s: 1.0
+  sensor_timeout_s: 3.0
+  max_queue_size: 2000
+  vio_fuse_position: false
+  vps_soft_frames: 1
+  vps_chi2_threshold: 9.21
+  output_topic: /fused/odometry
+  process_noise_covariance: [0.01, 0.0, 0.0, 0.0,
+                             0.0, 0.01, 0.0, 0.0,
+                             0.0, 0.0, 0.1, 0.0,
+                             0.0, 0.0, 0.0, 0.1]
+  initial_estimate_covariance: [4.0, 0.0, 0.0, 0.0,
+                                0.0, 4.0, 0.0, 0.0,
+                                0.0, 0.0, 1.0, 0.0,
+                                0.0, 0.0, 0.0, 1.0]

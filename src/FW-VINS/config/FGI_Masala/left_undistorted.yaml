@@ -1,0 +1,19 @@
+%YAML:1.0
+---
+# Same K, image axes and resolution as official raw left.yaml.
+# Input is /fgi/left/image_undistorted, produced once by the CUDA rectifier.
+# Zero distortion here prevents VINS from correcting the image a second time.
+model_type: PINHOLE
+camera_name: fgi_basler_left_undistorted
+image_width: 612
+image_height: 512
+distortion_parameters:
+   k1: 0.0
+   k2: 0.0
+   p1: 0.0
+   p2: 0.0
+projection_parameters:
+   fx: 448.29308777949757
+   fy: 447.9978999410104
+   cx: 301.68106404856
+   cy: 242.76373276701213

@@ -1,0 +1,16 @@
+/data export-ignore
+/results export-ignore
+/build export-ignore
+/install export-ignore
+/log export-ignore
+/reference-code export-ignore
+/ThirdParty/install export-ignore
+/ThirdParty/build export-ignore
+/ThirdParty/log export-ignore
+/ThirdParty/src export-ignore
+/ThirdParty/supervins_onnx/models export-ignore
+/ThirdParty/supervins_onnx/runtime export-ignore
+**/__pycache__ export-ignore
+**/.pytest_cache export-ignore
+.env* export-ignore
+*.local.yaml export-ignore

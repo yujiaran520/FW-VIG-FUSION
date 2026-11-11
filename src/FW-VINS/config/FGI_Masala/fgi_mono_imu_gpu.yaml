@@ -1,0 +1,51 @@
+%YAML:1.0
+---
+# FGI left-only + IMU, OpenCV CUDA, no loop closure or GUI.
+imu: 1
+num_of_cam: 1
+imu_topic: "/imu/imu/data"
+image0_topic: "/fgi/left/image_undistorted"
+# Integration-only references; ignored by the unchanged VINS estimator.
+image0_raw_topic: "/left/downsample_raw"
+cam0_raw_calib: "left.yaml"
+cam0_calib: "left_undistorted.yaml"
+image_width: 612
+image_height: 512
+output_path: "results/FGI_Masala/60_2/vins_mono_gpu"
+
+# CUDA OpenCV corner detection and temporal optical flow; Ceres remains CPU.
+use_gpu: 1
+use_gpu_acc_flow: 1
+use_gpu_ceres: 0
+estimate_extrinsic: 0
+body_T_cam0: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: d
+   data: [0.00555786, 0.99997899, -0.00333593, 0.00073847,
+          0.99994638, -0.00552847, 0.00875655, 0.00003206,
+          0.00873793, -0.00338442, -0.9999561, 0.0001082,
+          0., 0., 0., 1.]
+multiple_thread: 1
+max_cnt: 150
+min_dist: 30
+freq: 16
+F_threshold: 1.0
+show_track: 0
+flow_back: 1
+max_solver_time: 0.04
+max_num_iterations: 8
+keyframe_parallax: 10.0
+imu_noise_is_density: 1
+acc_n: 9.1250479353131696e-03
+gyr_n: 1.9425812268625707e-03
+acc_w: 1.3059510861758910e-04
+gyr_w: 3.9570963198826466e-05
+g_norm: 9.81
+estimate_td: 0
+td: 0.0
+flapping_preintegration_enabled: 0
+structureless_initialization: 0
+loop_closure_enabled: 0
+load_previous_pose_graph: 0
+save_image: 0
