@@ -17,6 +17,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <cv_bridge/cv_bridge.h>
 #include <opencv2/opencv.hpp>
+#include <opencv2/core/cuda.hpp>
 #include "estimator/estimator.h"
 #include "estimator/parameters.h"
 #include "utility/visualization.h"
@@ -26,10 +27,13 @@ FwVinsEstimator estimator;
 queue<sensor_msgs::msg::Image::ConstPtr> img0_buf;
 queue<sensor_msgs::msg::Image::ConstPtr> img1_buf;
 std::mutex m_buf;
+// Updated by callbacks on the single-threaded ROS executor only.
+uint64_t audit_left = 0, audit_imu = 0;
 
 // header: 1403715278
 void img0_callback(const sensor_msgs::msg::Image::SharedPtr img_msg)
 {
+    if (DEPTH_ADMISSION_DIAGNOSTICS) ++audit_left;
     m_buf.lock();
     // std::cout << "Left : " << img_msg->header.stamp.sec << "." << img_msg->header.stamp.nanosec << endl;
     img0_buf.push(img_msg);
@@ -68,7 +72,8 @@ cv::Mat getImageFromMsg(const sensor_msgs::msg::Image::ConstPtr &img_msg)
     return img;
 }
 
-// extract images with same timestamp from two topics
+// Pair stereo exposures within 3 ms using the left acquisition time.
+// The estimator applies its own image-to-IMU time offset and backend schedule.
 void sync_process()
 {
     while(rclcpp::ok())
@@ -140,6 +145,7 @@ void sync_process()
 
 void imu_callback(const sensor_msgs::msg::Imu::SharedPtr imu_msg)
 {
+    if (DEPTH_ADMISSION_DIAGNOSTICS) ++audit_imu;
     // std::cout << "IMU cb" << std::endl;
 
     double t = imu_msg->header.stamp.sec + imu_msg->header.stamp.nanosec * (1e-9);
@@ -284,6 +290,12 @@ int main(int argc, char **argv)
     if (sync_thread.joinable())
         sync_thread.join();
     estimator.shutdown();
+    if (DEPTH_ADMISSION_DIAGNOSTICS) {
+        std::ofstream audit(OUTPUT_FOLDER + "/input_counts.csv");
+        audit << "left,imu,opencv,devices,gpu_corners,gpu_flow\n" << audit_left << ',' << audit_imu << ',' << CV_VERSION
+              << ',' << ((USE_GPU || USE_GPU_ACC_FLOW) ? cv::cuda::getCudaEnabledDeviceCount() : 0)
+              << ',' << USE_GPU << ',' << USE_GPU_ACC_FLOW << '\n';
+    }
     unregisterPub();
 
     return 0;

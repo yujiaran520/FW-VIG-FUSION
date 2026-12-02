@@ -1,3 +1,4 @@
+<!-- Historical ROS 1 camera launch. Use realsense2_camera/rs_launch.py on ROS 2. -->
 <launch>
   <arg name="serial_no"           default=""/>
   <arg name="json_file_path"      default=""/>

@@ -1,5 +1,5 @@
 # FGI_Masala专用配置；不是扑翼数据验证配置。参数依据见 VPS参数设置说明.md。
-# 路径相对workspace_root；原相机/IMU标定保持只读。发布配置不含凭据；通过MAPBOX_ACCESS_TOKEN环境变量提供。
+# 路径相对workspace_root；原相机/IMU标定保持只读。地图凭据由环境变量提供。
 schema_version: 2
 profile:
   dataset: FGI_Masala
@@ -21,15 +21,15 @@ vins:
 vps:
   # 一、通用选项：后端选择、输入输出、地图，以及两类后端共用的运行参数。
   enabled: true
-  backend: classical                   # classical | onnx
+  backend: onnx                   # classical | onnx
   camera_topic: ""                     # Read image0_topic from the referenced VINS config.
   camera_compressed: false
   reference_image: data/maps/FGI_Masala/mapbox_z18_utm35.tif
   map:
     source: mapbox                     # offline | mapbox; startup never downloads maps.
     mapbox:
-      download_approved: false         # A token is not authorization to download/use imagery.
-      access_token: "" 
+      download_approved: false  # A token is not authorization to download/use imagery.
+      access_token: ""  # Supply credentials through MAPBOX_ACCESS_TOKEN.
       token_env: MAPBOX_ACCESS_TOKEN
       bounds_wgs84: [24.5407076020, 60.1586034777, 24.5504222980, 60.1627595223]
       zoom: 18
@@ -83,7 +83,7 @@ vps:
       reset_failures: 5
       timeout_s: 5.0
       failure_growth_interval: 2
-    quality:
+    quality:                            # 匹配与几何门槛，不含独立模糊筛选。
       min_inliers: 20
       min_inlier_ratio: 0.3
       ransac_threshold_px: 3.0
@@ -180,8 +180,8 @@ alignment:
   output_topic: /odometry/vio
 
 ukf:
-  frequency: 20.0
-  measurement_delay_s: 1.0
+  frequency: 20.0                       # 排队检查／发布频率，不是输入采样率。
+  measurement_delay_s: 1.0              # ROS时钟上的重排等待；不回滚迟到观测。
   sensor_timeout_s: 3.0
   max_queue_size: 2000
   vio_fuse_position: false

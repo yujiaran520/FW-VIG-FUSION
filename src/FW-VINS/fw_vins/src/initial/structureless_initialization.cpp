@@ -79,7 +79,6 @@ Result initialize(const Input &in,const Options &o) {
                 previous=ob.frame;
             }
         }
-        Preintegrations pre;
         for(size_t k=0;k<n-1;++k) {
             const auto *source=in.intervals[k];
             if(!source || !std::isfinite(source->sum_dt) || std::abs(source->sum_dt-(in.times[k+1]-in.times[k]))>1e-6 ||
@@ -97,6 +96,18 @@ Result initialize(const Input &in,const Options &o) {
             if(!sample_valid(source->linearized_acc,source->linearized_gyr)){fail(r,"suspect_or_invalid_imu_sample");return finish();}
             for(size_t j=0;j<source->dt_buf.size();++j)if(!std::isfinite(source->dt_buf[j]) || source->dt_buf[j]<=0. ||
                !sample_valid(source->acc_buf[j],source->gyr_buf[j])){fail(r,"suspect_or_invalid_imu_sample");return finish();}
+        }
+        if(o.rest_first) {
+            Result candidate;
+            const auto start=Clock::now();
+            const bool accepted=tryRestSeed(in,o,candidate);
+            if(accepted)r=std::move(candidate); // Discard partial static states on rejection.
+            r.rest_ms=milliseconds(start);
+            r.rest_reason=accepted?r.reason:candidate.reason;
+            if(accepted){r.seed_ms=r.rest_ms;return finish();}
+        }
+        Preintegrations pre;
+        for(const auto *source:in.intervals) {
             pre.emplace_back(new IntegrationBase(*source));
             pre.back()->repropagate(Eigen::Vector3d::Zero(),Eigen::Vector3d::Zero());
         }

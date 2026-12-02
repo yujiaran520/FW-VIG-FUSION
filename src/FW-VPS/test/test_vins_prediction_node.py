@@ -10,7 +10,7 @@ from fw_vps.fw_vps_node import FwVpsNode
 
 
 @pytest.mark.parametrize('enabled', [False, True])
-def test_prediction_subscription_callback_and_reset_are_optional(tmp_path, monkeypatch, enabled):
+def test_reset_is_subscribed_even_without_prediction(tmp_path, monkeypatch, enabled):
     path = tmp_path/'map.tif'
     ds = gdal.GetDriverByName('GTiff').Create(str(path), 640, 640, 1, gdal.GDT_Byte)
     crs = osr.SpatialReference(); crs.ImportFromEPSG(32635)
@@ -27,6 +27,7 @@ def test_prediction_subscription_callback_and_reset_are_optional(tmp_path, monke
     node = None
     try:
         node = FwVpsNode()
+        assert '/fw_vig_fusion/reset' in topics
         assert ('/odometry/vio' in topics) == enabled
         assert (node.prediction is not None) == enabled
         if enabled:
@@ -40,8 +41,10 @@ def test_prediction_subscription_callback_and_reset_are_optional(tmp_path, monke
                 msg.twist.covariance[0] = msg.twist.covariance[7] = .25
                 node._prediction_cb(msg)
             assert len(node.prediction.history) == 10
-            node._prediction_reset_cb(Bool(data=True))
-            assert not node.prediction.history and node.alignment.anchor is None
+        node._reset_cb(Bool(data=True))
+        assert node.alignment.anchor is None
+        if enabled:
+            assert not node.prediction.history
     finally:
         if node is not None:
             node.destroy_node()

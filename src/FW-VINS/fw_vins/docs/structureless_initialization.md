@@ -1,24 +1,33 @@
-# DRT-L/T＋第三方无结构 VI-BA
+# 改进二：仅动态初始化 / 静转动优先初始化
 
-## 当前实现与四种模式
+## 如何选择
 
-改进初始化已替换旧独立VI-BA，不存在旧/新BA选择器或失败回退。原SfM及VINS-Fusion
-有结构后端保留。只有单目+IMU可启用；双目或无IMU启用会报错。扑翼预积分独立、默认关闭。
+仅单目＋IMU可启用，与扑翼预积分独立。下面两项决定走哪条路径：
+
+| `structureless_initialization` | `structureless_init_rest_first` | 每次初始化的行为 |
+|---:|---:|---|
+| 0（默认） | 任意 | 原 VINS 初始化；单目＋IMU 走 SfM |
+| 1 | 0（默认） | 只试原改进二的动态 DRT，按配置执行 VI-BA |
+| 1 | 1 | 先试静转动；成功直接交接，拒绝后立即在**同一窗口**试相同的动态分支 |
+
+两分支均被拒绝时不提交任何状态，后续窗口再试；共用的输入检验不通过时两分支都不运行。
+静转动优先不是先等待一段静止时间，也不回退 SfM。旧配置不写 `rest_first`，行为不变。
 
 ```yaml
-structureless_initialization: 1   # 0保留原SfM，1启用下列四模式之一
+structureless_initialization: 1   # 启用改进二；主配置默认0
+structureless_init_rest_first: 1  # 可选；改为0即仅动态
 structureless_init_drt_mode: 0    # 0=DRT-L松耦合，1=DRT-T紧耦合
 structureless_init_refine: 1      # 0仅DRT，1加第三方VI-BA修正移植
 ```
 
-| 模式 | drt_mode | refine |
+| 动态分支 | drt_mode | refine |
 |---|---:|---:|
 | DRT-L | 0 | 0 |
 | DRT-L＋VI-BA | 0 | 1 |
 | DRT-T | 1 | 0 |
 | DRT-T＋VI-BA | 1 | 1 |
 
-全部主配置默认`structureless_initialization: 0`，不以历史离线结果冒充在线精度提升。
+`drt_mode` 和 `refine` 只控制动态分支；静态成功不运行 DRT 或 VI-BA。
 `refine=0`真正不调用Ceres联合求解，但仍执行几何、残差、条件和后端深度验收。
 L/T由配置预先确定，不因拒绝自动换另一种，不回退SfM，不按GT选解。
 
@@ -27,7 +36,7 @@ L/T由配置预先确定，不因拒绝自动换另一种，不回退SfM，不�
 - 第三方：<https://github.com/BurhanMuhyiddin/DRT-VIO-INIT-Structureless-VI-BA>，
   commit `1ef55a9310023e38d1c970d7302d16597ef4e3f0`，GPL-3.0。
   不是已确认的论文作者官方实现。原始参考文件、许可证和哈希保留在
-  `vins/third_party/structureless_vi_ba/`。
+  [`fw_vins/third_party/structureless_vi_ba/`](../third_party/structureless_vi_ba/)。
 - DRT-L/T直接编译官方 `boxuLibrary/drt-vio-init` 的固定核心，commit
   `fb0ac8d3fc4d9f683888565882838b6f1c330435`；来源/哈希/GPL/Sophus许可证在
   `third_party/drt_vio_init/`。第三方T与官方一致，L求解一致、仅输出重力坐标变换不同。
@@ -43,9 +52,9 @@ L/T由配置预先确定，不因拒绝自动换另一种，不回退SfM，不�
   丢弃运动/bias交叉项与bias非对角项；本移植保留VINS这些项，不宣称加权代价逐位等价。
 
 因此这是**第三方修正移植版**，不是未经修改的第三方二进制，也不继承旧实验精度数值。
-具体文件映射和差异见`third_party/structureless_vi_ba/PORTING.md`。
+具体文件映射和差异见 [移植说明](../third_party/structureless_vi_ba/PORTING.md)。
 
-## 计算与交接
+## 动态分支的计算与交接
 
 1. 校验观测/时间/外参/削顶；复制传统预积分，原测量及在线状态不变。
 2. 中点IMU样本送入所选官方DRT-L或DRT-T。两者共享原gyro 200次/Cauchy/DOGLEG，
@@ -61,27 +70,29 @@ L/T由配置预先确定，不因拒绝自动换另一种，不回退SfM，不�
    P/R/V使用相同重力/yaw变换；bias保持body系；在线预积分按每帧bias重建。
    原有有结构后端、滑窗、特征管理和扑翼状态交接保持一致；失败不提交任何在线状态。
 
-## 日常配置：只保留5项
+## 静转动分支与可调阈值
 
-2026-10-16起，六份FWAF-VID主配置及EuRoC单目＋IMU配置只列出：
+沿用已验证的 FW-VINS 静转动候选：在当前滑窗中取最接近时间中点的图像作为分界。
+旧段仅在视觉和 IMU 都足够安静时才施加零速约束，用平均角速度估计陀螺偏置，
+用平均比力估计重力方向及沿重力的加计偏置。新段必须出现惯性激励；
+从零速锚点传播后，还须通过去旋转视差、位移以及与动态分支共用的状态和深度验收。
+任何一项失败都丢弃整个静态候选，不把其偏置、深度或位姿带入 DRT。
 
-```yaml
-structureless_initialization: 0      # 0=原SfM，1=新初始化；仍仅支持单目＋IMU
-structureless_init_drt_mode: 0       # 0=DRT-L，1=DRT-T；不自动切换
-structureless_init_refine: 1         # 0=仅DRT，1=加第三方VI-BA
-structureless_init_diagnostics: 1    # 逐尝试诊断
-structureless_init_solver_time_s: 0.5 # VI-BA跨轮累计软预算，不含种子/构图/交接
-```
+日常 YAML 省略下列六项，直接使用代码默认值。实验需要时可在覆盖文件中单独指定，
+键名加 `structureless_init_` 前缀，值须有限且大于 0。
 
-这是**配置界面精简，不是算法/验收策略修改**。其余23项使用
-`src/initial/structureless_initialization.h`中`Options`的原默认值；标定、物理噪声、
-像素权重、求解器、重积分轮数及全部验收门槛均不变。`readOptions`每次先创建新的
-`Options`，省略字段不会继承上一次加载的高级覆盖。
+| 键 | 默认 | 判据 |
+|---|---:|---|
+| `rest_max_motion_px` | 2.5 px | 旧段每条长轨迹相对首观测的最大位移，取中位数，不能超过此值 |
+| `rest_max_acc_std` | 0.55 m/s² | 旧段加速度向量的时间加权离散度上限 |
+| `rest_max_gyr_std` | 0.06 rad/s | 旧段角速度向量的时间加权离散度上限 |
+| `rest_min_excitation` | 1.0 m/s² | 新段加速度离散度、新旧段加速度均值差的模，至少一项达到此值 |
+| `rest_min_parallax_px` | 3.0 px | 新段轨迹去旋转后的位移中位数下限 |
+| `rest_min_baseline_m` | 0.025 m | 从零速锚点传播至最新帧的位移下限 |
 
-旧版完整28项YAML和`VINS_CONFIG_OVERRIDE`显式高级覆盖仍可使用，不静默忽略；
-未知/重复字段、非法类型和值仍报错。日常无需另建高级配置文件。
-EuRoC实验工具仍在冻结`runtime_profile.json`和运行副本中显式记录全部选项，
-用于可追溯性，不表示普通运行必须填写28项。历史计划、源码快照与报告不修改，也不重新回放。
+其余保护沿用原验证实现：旧段 0.35–1.5 s、新段至少 0.25 s；IMU 单个采样间隔不超过
+65 ms；每半窗至少 15 条覆盖该段一半时长的轨迹；旧段平均角速度模不超过 0.12 rad/s，
+平均比力模与重力模之差不超过 0.55 m/s²。配置覆盖和 YAML 共用同一组键，每次读取都从默认值开始。
 
 ### 削顶检查的暂存边界
 
@@ -94,10 +105,9 @@ EuRoC实验工具仍在冻结`runtime_profile.json`和运行副本中显式记�
 因此本次不直接关闭检查，也不声称已完成统一削顶处理。后续应在IMU/预积分层统一提供
 测量有效性、饱和模型及不确定度，再调整初始化接口和策略，而不是仅删除这一判断。
 
-### 完整默认值参考（兼容/高级选项，不要求逐项填写）
+### 动态分支与共用参数默认值（不要求逐项填写）
 
-除第一项外均加`structureless_init_`前缀。官方DRT/第三方的原配置没有本项目这套
-28项初始化专用接口：其中包含上游源码常量、数值修正和移植新增工程策略，不能统称为官方参数。
+除第一项外均加`structureless_init_`前缀。这些选项包含上游常量、数值修正和移植新增的验收条件。
 
 | 键 | 默认 | 单位／作用 |
 |---|---:|---|
@@ -135,22 +145,25 @@ source setup_fw_vig_fusion.bash
 ros2 run fw_vins fw_vins_node /absolute/path/config.yaml
 ```
 
-仅改YAML不会更新旧二进制。统一启动入口为`python3 scripts/start_fw_vins.py`，
-可用`--vins-binary`指定安装，并用`--override`显式覆盖模块参数，输出目录必须新建或为空。
+更新代码后重建 `fw_vins`。建议使用 `python3 -m fw_vig_fusion.fw_vins_launcher` 隔离运行输出，
+可用 `--vins-binary` 指定节点，并用 `--override` 显式覆盖模块参数；输出目录必须新建或为空。
 
-内部CSV新增`seed_backend=official_drt_l|official_drt_t`、`refinement_backend=burhan_viba_port|none`、
+`initialization_diagnostics.csv` 的 `rest_reason` 为空表示本窗未尝试静态；
+`static_accepted` 表示真正静态交接；其余值为静态首个拒绝原因，同行 `stage/reason` 是随后 DRT 的结果。
+`rest_ms` 为静态分支耗时，已含在 `total_ms` 中。静态交接时 `seed_backend=static_imu`、
+`refinement_backend=none`，`initialization_events.csv` 的交接原因也为 `static_accepted`。
+动态路径记录 `seed_backend=official_drt_l|official_drt_t`、`refinement_backend=burhan_viba_port|none`、
 `drt_mode`、`native_converged`、`solver_termination`，保留seed/refinement/total分项计时。
 native_converged仅指最后Ceres轮CONVERGENCE；生产交接允许预算内可用有限解继续完整验收，
 不等同于第三方原入口的只收敛才写回。`seed_solved/refinement_solved/candidate_available`
 独立于工程接受，失败有限候选仍可留证评分。未测量的gyro-only时间/尺度/种子条件写NaN。
 
 公共`diagnostics=1`记录SfM/新模块的`initialization_events.csv`运行事件摘要，
-不导出离线回放窗口、种子或特征快照。连续有限输出不等于物理正确，
-既有`failureDetection()`被禁用的问题未在本轮改动。
-原SfM文件与后端残差/求解器不因初始化移植而改变。
+不导出离线回放窗口、种子或特征快照。交接后，滑窗按所选 3a／3b 配置工作；
+两项均关闭时沿用原两帧深度和残差核设置。现有 `failureDetection()` 不执行在线失败判定。
 
 ## 验证边界
 
-测试应覆盖两种种子、四种模式、真实流形差分、raw视觉残差、Log IMU残差与置换白化、
-非零bias/非零外参、私有重积分、无精化零次联合求解、非法配置和退化拒绝、失败不提交及
-接受后进入原有后端。数值测试通过不代表EuRoC或扑翼在线可靠性认证。
+当前 `rest_initialization` 回归覆盖静转动交接、同窗 DRT 回退、共用输入拒绝及配置兼容。
+动态分支的四模式、残差／雅可比和白化验证见 [移植说明](../third_party/structureless_vi_ba/PORTING.md)。
+数值测试通过不代表 EuRoC 或扑翼在线可靠性认证。

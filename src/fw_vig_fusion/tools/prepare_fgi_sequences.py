@@ -375,7 +375,11 @@ def main():
     if args.download_only and args.sequences:parser.error('Sequence subset requires execute/plan mode')
     sequences=tuple(args.sequences or SEQUENCES)
     if len(set(sequences))!=len(sequences):parser.error('Repeated sequences are not allowed')
-    files=metadata()
+    try:
+        files=metadata()
+    except FileNotFoundError as error:
+        parser.error(f'Missing official Fairdata file list: {error.filename}. '
+                     'Save the original file-list response before planning or downloading.')
     if args.execute or args.download_only:
         with (RAW/'.preparation.lock').open('a') as lock:
             try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

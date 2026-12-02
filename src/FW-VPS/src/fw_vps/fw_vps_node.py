@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Shared VPS search/gates with classical or ONNX CUDA correspondences.
 
-Shared input stays untouched; all matches use acquisition stamps.
+Research goal 2: publish a map ground point, retaining the image stamp for
+downstream attitude/lever-arm compensation. Match gates do not screen blur.
+Research goal 3: schedule the latest frame only; candidates share feature caches.
 """
 import json
 import hashlib
@@ -104,12 +106,12 @@ class FwVpsNode(Node):
         self.alignment=AlignmentStrategy(self.matcher,gray,kernel_options,alignment_options,self.prediction)
         if self.prediction is not None:
             self.create_subscription(Odometry,prediction_options.topic,self._prediction_cb,100)
-            self.create_subscription(Bool,'/fw_vig_fusion/reset',self._prediction_reset_cb,10)
         self.confirmation=ExposureConfirmation(gray.shape,self.map_sampling_m,self.p['confirmation_frames'],
             max_gap_s=self.p['max_confirmation_gap_s'],max_speed_m_s=self.p['max_ground_speed_m_s'],
             position_slack_m=self.p['position_jump_slack_m'],max_rotation_change_deg=self.p['kernel_max_rotation_change_deg'])
         self._bridge = CvBridge()
         self._latest_frame = self._latest_stamp = self._processed_stamp = None
+        self.create_subscription(Bool,'/fw_vig_fusion/reset',self._reset_cb,10)
         self._measurement_variance=self.p['position_covariance_xy']
         self.match_observer = None  # Optional GUI hook; default headless path has no rendering cost.
         self._fix_pub = self.create_publisher(PointStamped, '~/fix/local_xy', 10)
@@ -135,10 +137,17 @@ class FwVpsNode(Node):
             velocity_variance=max(msg.twist.covariance[0],msg.twist.covariance[7]),
             position_variance=max(msg.pose.covariance[0],msg.pose.covariance[7]))
 
-    def _prediction_reset_cb(self, msg):
-        if msg.data:
+    def _reset_search(self):
+        self.alignment.reset()
+        self.confirmation.reset()
+        if self.prediction is not None:
             self.prediction.reset()
-            self.alignment.reset();self.confirmation.reset()
+
+    def _reset_cb(self, msg):
+        if msg.data:
+            # Do not pair a pre-reset exposure or anchor with the new VIO segment.
+            self._reset_search()
+            self._latest_frame = self._latest_stamp = None
 
     def _image_cb(self, msg):
         try:
@@ -155,8 +164,7 @@ class FwVpsNode(Node):
         key = (stamp.sec, stamp.nanosec)
         if not self.p['active_start_unix_s'] <= epoch <= self.p['active_end_unix_s'] or key == self._processed_stamp: return
         if self._processed_stamp is not None and key < self._processed_stamp:
-            self.alignment.reset();self.confirmation.reset()
-            if self.prediction is not None:self.prediction.reset()
+            self._reset_search()
         self._processed_stamp = key
         start = time.monotonic()
         image_age_at_start = self.get_clock().now().nanoseconds*1e-9-epoch

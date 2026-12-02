@@ -4,8 +4,7 @@
 
 六份`config/FWAF-VID/*_imu_*o.yaml`的独立“回环模块”区提供8项日常控制，
 其余19项沿用`src/loop_options.h`的默认值。
-这是配置界面精简，不是检测/验收/图优化策略修改；原标定、噪声、D435i4g候选、
-CUAV六个0与两项改进的默认关闭状态不变，回环和两个回环GPU开关也仍默认0。
+六份 FWAF-VID 配置中的回环开关和两个回环 GPU 开关均默认关闭。
 
 ```yaml
 loop_closure_enabled: 0              # 需通过启动器或手动启动回环进程
@@ -24,7 +23,7 @@ loop_solver_time_s: 0.0             # 0=原无时限；正数=图优化Ceres软�
 检索分数、关键帧排除、FAST/Hamming、PnP门槛与图优化迭代/鲁棒核仅移出日常YAML，
 没有降低、取消或重新调优。完整默认值仍在下文留档。
 
-旧27项完整配置和`VINS_CONFIG_OVERRIDE`显式高级覆盖继续兼容，未知/重复键与非法值仍报错。
+旧 27 项完整配置和启动器 `--override` 高级覆盖继续兼容，未知／重复键与非法值仍报错。
 `readOptions`每次构造新的`Options`，省略字段不会继承上一次高级覆盖。
 
 **开关不能自行创建ROS进程。**`fw_vins_node`仍仅运行局部VIO；需要同时启动读取同一配置的
@@ -44,7 +43,8 @@ bash build_fw_vig_fusion.bash
 source setup_fw_vig_fusion.bash
 ```
 
-本机为Orin，CUDA计算能力8.7；CMake参数`LOOP_CUDA_ARCHITECTURES=87`，其他设备必须替换。
+如在 Orin 上显式指定 CUDA 计算能力，可在构建参数中使用 `-DCMAKE_CUDA_ARCHITECTURES=87`；
+其他设备按其计算能力设置。
 `LOOP_ENABLE_CUDA=OFF`用于CPU-only构建；开启GPU参数但没有编译CUDA或没有GPU，会明确报错，
 不会静默退回CPU。CMake直接调用时可使用同名`-D`选项。
 
@@ -60,9 +60,9 @@ loop_gpu_matching: 1
 统一启动入口根据最终生效的配置决定是否创建回环进程，不启动RViz或bag，不重试失败：
 
 ```bash
-VINS_CONFIG_OVERRIDE=/tmp/opencode/my_loop_override.yaml \
-python3 scripts/start_fw_vins.py \
+python3 -m fw_vig_fusion.fw_vins_launcher \
   src/FW-VINS/config/FWAF-VID/d435i_imu_mono.yaml \
+  --override /tmp/opencode/my_loop_override.yaml \
   --output results/my_loop_run
 ```
 
@@ -96,7 +96,7 @@ Ctrl+C结束两节点；可用`--vins-binary`／`--loop-binary`显式指定其�
 | `closure_enabled` | 六配置0；缺省1 | 0/1；独立进程开关，不能自动启动节点 |
 | `vocabulary_file` | 主配置相对路径 | 字符串，BRIEF二进制词袋；空值用安装资源 |
 | `brief_pattern_file` | 主配置相对路径 | 字符串，四组256个采样偏移；必须与训练词袋匹配，不能仅凭可读性认证匹配 |
-| `vins_topic_prefix` | 六配置空；缺省`/fw_vins_estimator` | 字符串，空或绝对命名空间、不以`/`结束；环境覆盖优先 |
+| `vins_topic_prefix` | 六配置空；缺省`/fw_vins_estimator` | 字符串，空或绝对命名空间、不以`/`结束 |
 | `diagnostics` | 六配置1；缺省0 | 0/1；默认输出到`output_path`，目录必须可写，有开销 |
 | `gpu_brief` / `gpu_matching` | 0 / 0 | 0/1；须编译CUDA且有可用GPU，分别独立 |
 | `skip_first_keyframes` | 10 | 整数[0,100000]；启动丢弃的VIO关键帧数 |

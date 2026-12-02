@@ -1,0 +1,7 @@
+backend_loss_enabled: 0
+depth_admission_diagnostics: 1
+diagnostics: 1
+flapping_preintegration_enabled: 1
+mechanism_diagnostics: 1
+multiframe_svd_enabled: 0
+structureless_initialization: 1

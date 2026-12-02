@@ -10,12 +10,15 @@ from fw_vig_fusion.configuration import load_config
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_master_paths_are_local_and_classical_remains_default(tmp_path):
-    cfg = load_config(ROOT/'src/fw_vig_fusion/config/fgi_vig_fusion.yaml')
-    assert cfg['vps']['backend'] == 'classical' and cfg['vins']['ukf_input_frequency_hz'] == 0.
+def test_master_onnx_paths_are_local_and_vio_is_not_throttled(tmp_path):
+    profile = ROOT/'src/fw_vig_fusion/config/fgi_vig_fusion.yaml'
+    cfg = load_config(profile)
+    assert cfg['vps']['backend'] == 'onnx' and cfg['vins']['ukf_input_frequency_hz'] == 0.
+    declared = yaml.safe_load(profile.read_text())['vps']['onnx']
     for key in ('onnx_superpoint_path', 'onnx_lightglue_path'):
-        assert Path(cfg['vps']['onnx'][key]).is_relative_to(ROOT)
-        assert '/SUPERVINS/' not in cfg['vps']['onnx'][key]
+        path = Path(declared[key])
+        assert path.parent == Path('ThirdParty/supervins_onnx/models')
+        assert Path(cfg['vps']['onnx'][key]) == (ROOT/path).resolve()
     # Interface validation only: do not require or execute unpublished model weights.
     options=dict(cfg['vps']['onnx'])
     for key in ('onnx_superpoint_path','onnx_lightglue_path'):

@@ -1,6 +1,6 @@
 # Third-party dependencies
 
-v0.3源码只发布依赖说明、参考代码、来源与许可证；`install/`、`build/`、依赖`src/`、
+源码只发布依赖说明、参考代码、来源与许可证；`install/`、`build/`、依赖`src/`、
 ONNX权重和ORT运行库均由使用者单独准备，不随仓库上传，也不自动下载。
 下列版本来自原Jetson开发部署，不代表任意平台均已验证。
 

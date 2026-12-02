@@ -58,6 +58,8 @@ def _launch(context):
     adapter = dict(cfg['alignment'])
     geometry = cfg.get('geometry', {})
     active_geometry = geometry.get('enabled', False)
+    # Use separate ground/body topics when the attitude correction is enabled.
+    # Otherwise UKF receives the VPS ground position directly.
     ground_topic = vps.get('ground_topic', '/odometry/vps_ground') if active_geometry else vps['output_topic']
     adapter.update({'raw_topic': cfg['vins']['odometry_topic'],
                     'vps_topic': ground_topic, 'map_frame': frame,
@@ -71,6 +73,7 @@ def _launch(context):
                         'cruise_end_unix_s': e['bag_start_unix_s'] + e['cruise_end_s']})
     actions.append(Node(package='fw_vig_fusion', executable='vio_adapter.py',
                         name='fw_vio_adapter', output='screen', parameters=[adapter, sim]))
+    # Goal 3: decimate only the UKF branch, after time matching and SE(2) alignment.
     throttle=vio_throttle_parameters(cfg)
     actions.append(Node(package='fw_vig_fusion', executable='vio_throttle.py',
                         name='fw_vio_throttle', output='screen', parameters=[throttle]))

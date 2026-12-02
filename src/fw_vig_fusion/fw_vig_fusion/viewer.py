@@ -31,7 +31,7 @@ from fw_vig_fusion.bag_storage import playback_bag
 
 
 def replay_window(cfg,start,end,full_sequence=False):
-    """Whole-bag viewing never extends the calibrated cruise matching envelope."""
+    """Select playback bounds and intersect them with the configured cruise window."""
     experiment=cfg['experiment']
     if full_sequence:
         if start is not None or end is not None:
@@ -39,13 +39,15 @@ def replay_window(cfg,start,end,full_sequence=False):
         import yaml
         metadata=yaml.safe_load((Path(experiment['bag'])/'metadata.yaml').read_text())['rosbag2_bagfile_information']
         start,end=0.,metadata['duration']['nanoseconds']/1e9
-        active_start,active_end=experiment['cruise_start_s'],min(end,experiment['cruise_end_s'])
     else:
         start=experiment['cruise_start_s'] if start is None else start
         end=experiment['cruise_end_s'] if end is None else end
-        active_start,active_end=start,end
-    if not all(math.isfinite(x) for x in (start,end,active_start,active_end)) or not 0<=start<=active_start<active_end<=end:
-        raise ValueError('Replay offsets must be finite with 0 <= start <= active_start < active_end <= end')
+    if not all(math.isfinite(x) for x in (start,end)) or not 0<=start<end:
+        raise ValueError('Replay offsets must be finite with 0 <= start < end')
+    active_start=max(start,experiment['cruise_start_s'])
+    active_end=min(end,experiment['cruise_end_s'])
+    if active_start>=active_end:
+        raise ValueError('Replay window must overlap the configured cruise matching window')
     return start,end,active_start,active_end
 
 
@@ -189,7 +191,7 @@ def main():
     view.pipeline_label=f'{args.rate:g}倍回放｜{matcher_label}｜共享CUDA左图'
     view.pipeline_label+='｜朝向＋尺度＋缓存'
     view.fusion_enabled=args.with_fusion
-    view.footer_label=(f'从0秒初始化，VPS从{args.start:g}秒开始｜底图：Mapbox／影像提供商｜只读运行轨迹'
+    view.footer_label=(f'从0秒初始化，VPS从{active_start:g}秒开始｜底图：Mapbox／影像提供商｜只读运行轨迹'
         if args.with_fusion else f'{"连续回放" if args.no_auto_pause else "首次定位后暂停"}｜底图：Mapbox／影像提供商｜空格继续')
     if args.full_sequence:
         view.footer_label=f'全序列0–{args.end:.1f}秒｜仅{active_start:g}–{active_end:g}秒巡航段匹配｜不使用GNSS／VINS／UKF' if not args.with_fusion else view.footer_label
@@ -315,7 +317,7 @@ def main():
                     view.fusion_status.update(alignment=view.overlay.get('alignment','waiting'),raw_count=counts.get('raw',0),
                         body_count=counts.get('body',0),fused_count=counts.get('fused',0))
                 else:view.overlay['bag_s']=bag_now-origin
-                if args.full_sequence and not view.frozen and node._latest_stamp is not None:
+                if not view.frozen and node._latest_stamp is not None:
                     stamp=node._latest_stamp
                     epoch=stamp.sec+stamp.nanosec*1e-9
                     if not origin+active_start<=epoch<=origin+active_end:

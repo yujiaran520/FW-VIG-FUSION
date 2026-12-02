@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>fw_vig_fusion</name>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
   <description>FW-VIG-FUSION: FW-VINS, dual-backend FW-VPS and horizontal FW-UKF integration.</description>
   <maintainer email="user@example.com">VINS workspace maintainers</maintainer>
   <license>MIT</license>

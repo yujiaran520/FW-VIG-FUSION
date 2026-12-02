@@ -11,6 +11,7 @@ profile:
     - 填写已核验VINS配置路径，不在此复制或修改相机IMU标定。
     - 获取对应地区的合法投影地图，不复用FGI地区或凭据。
     - 核验俯视条件、地面模型、高度及其不确定性，不能直接套用近下视25度限制。
+    - 独立标注模糊及跨视角难例；当前仅有几何和匹配质量门槛。
     - 独立冻结回放窗口并完成验证，再显式修改ready。
 workspace_root: ../../..
 use_sim_time: true
@@ -28,14 +29,14 @@ vins:
 vps:
   # 一、通用选项：可选择classical或onnx；未验证前两个运行入口均关闭。
   enabled: false
-  backend: classical
+  backend: onnx
   camera_topic: ""
   camera_compressed: false
   reference_image: ""                   # TODO:本序列独立米制投影地图。
   map:
     source: offline
     mapbox:
-      access_token: "" # 不从FGI复制本机凭据；准备地图必须另行授权。
+      access_token: ""  # 不从FGI复制本机凭据；准备地图必须另行授权。
       download_approved: false
   frame_id: map
   origin_override: false

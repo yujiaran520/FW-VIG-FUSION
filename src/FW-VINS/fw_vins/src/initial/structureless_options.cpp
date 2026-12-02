@@ -9,7 +9,8 @@ void Options::validate() const {
     const double values[] = {min_span_s,max_span_s,min_parallax_px,min_baseline_m,pixel_sigma,
         solver_time_s,huber_sigma,min_condition_ratio,max_visual_rms,max_imu_rms,
         min_depth_fraction,max_speed_mps,max_acc_bias,max_gyr_bias,max_acc_bias_step,max_gyr_bias_step,
-        function_tolerance,gradient_tolerance,parameter_tolerance};
+        function_tolerance,gradient_tolerance,parameter_tolerance,rest_max_motion_px,rest_max_acc_std,
+        rest_max_gyr_std,rest_min_excitation,rest_min_parallax_px,rest_min_baseline_m};
     for(double value:values)if(!std::isfinite(value) || value<=0.)
         throw std::runtime_error("structureless initialization parameters must be finite and positive");
     if(max_span_s<min_span_s || min_condition_ratio>=1. || min_depth_fraction>1. ||
@@ -31,7 +32,10 @@ void readOptions(const cv::FileStorage &fs) {
         "structureless_init_max_imu_rms","structureless_init_min_depth_fraction","structureless_init_max_speed_mps",
         "structureless_init_max_acc_bias","structureless_init_max_gyr_bias","structureless_init_max_acc_bias_step",
          "structureless_init_max_gyr_bias_step","structureless_init_function_tolerance",
-         "structureless_init_gradient_tolerance","structureless_init_parameter_tolerance"};
+         "structureless_init_gradient_tolerance","structureless_init_parameter_tolerance",
+         "structureless_init_rest_first","structureless_init_rest_max_motion_px","structureless_init_rest_max_acc_std",
+         "structureless_init_rest_max_gyr_std","structureless_init_rest_min_excitation",
+         "structureless_init_rest_min_parallax_px","structureless_init_rest_min_baseline_m"};
     std::set<std::string> seen;
     for(auto it=fs.root().begin();it!=fs.root().end();++it) {
         const std::string name=(*it).name();
@@ -58,6 +62,7 @@ void readOptions(const cv::FileStorage &fs) {
         return value==1;
     };
     o.enabled=flag("structureless_initialization",o.enabled);
+    o.rest_first=flag("structureless_init_rest_first",o.rest_first);
     o.refine=flag("structureless_init_refine",o.refine);
     o.diagnostics=flag("structureless_init_diagnostics",o.diagnostics);
     o.reject_clipped_imu=flag("structureless_init_reject_clipped_imu",o.reject_clipped_imu);
@@ -72,6 +77,8 @@ void readOptions(const cv::FileStorage &fs) {
     READ_SCALAR(max_speed_mps); READ_SCALAR(max_acc_bias); READ_SCALAR(max_gyr_bias);
     READ_SCALAR(max_acc_bias_step); READ_SCALAR(max_gyr_bias_step);
     READ_SCALAR(function_tolerance); READ_SCALAR(gradient_tolerance); READ_SCALAR(parameter_tolerance);
+    READ_SCALAR(rest_max_motion_px); READ_SCALAR(rest_max_acc_std); READ_SCALAR(rest_max_gyr_std);
+    READ_SCALAR(rest_min_excitation); READ_SCALAR(rest_min_parallax_px); READ_SCALAR(rest_min_baseline_m);
 #undef READ_INT
 #undef READ_SCALAR
     o.validate(); options=o;

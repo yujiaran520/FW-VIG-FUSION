@@ -74,6 +74,8 @@ class FeaturePerId
     int used_num;
     double estimated_depth;
     int solve_flag; // 0 haven't solve yet; 1 solve succ; 2 solve fail;
+    bool depth_admitted = false;
+    bool multiframe_svd_tried = false;
 
     FeaturePerId(int _feature_id, int _start_frame)
         : feature_id(_feature_id), start_frame(_start_frame),
@@ -99,7 +101,8 @@ class FeatureManager
     void removeFailures();
     void clearDepth();
     VectorXd getDepthVector();
-    void triangulate(int frameCnt, Vector3d Ps[], Matrix3d Rs[], Vector3d tic[], Matrix3d ric[]);
+    void triangulate(int frameCnt, Vector3d Ps[], Matrix3d Rs[], Vector3d tic[], Matrix3d ric[],
+                     bool useMultiframeSvd = false);
     void triangulatePoint(Eigen::Matrix<double, 3, 4> &Pose0, Eigen::Matrix<double, 3, 4> &Pose1,
                             Eigen::Vector2d &point0, Eigen::Vector2d &point1, Eigen::Vector3d &point_3d);
     void initFramePoseByPnP(int frameCnt, Vector3d Ps[], Matrix3d Rs[], Vector3d tic[], Matrix3d ric[]);
@@ -114,8 +117,18 @@ class FeatureManager
     double last_average_parallax;
     int new_feature_num;
     int long_track_num;
+    void beginDelayedDepth();
+    bool usableForBA(const FeaturePerId &f) const {
+        return f.feature_per_frame.size() >= 4 && (!delayedDepth || f.depth_admitted);
+    }
+    struct DepthStats {
+        int attempts = 0, admitted = 0, fallback = 0, low_angle = 0, geometry = 0;
+        double angle_sum = 0, raw_sum = 0;
+        int svd_attempts = 0, svd_depth_changes = 0;
+    } depthStats;
 
   private:
+    bool delayedDepth = false;
     double compensatedParallax2(const FeaturePerId &it_per_id, int frame_count);
     const Matrix3d *Rs;
     Matrix3d ric[2];

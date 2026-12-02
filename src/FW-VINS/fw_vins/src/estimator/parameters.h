@@ -48,6 +48,7 @@ extern double FREQ;
 extern int DIAGNOSTICS;
 extern int MECHANISM_DIAGNOSTICS;
 extern int ABLATION_FORCE_OLDEST;
+extern int DELAYED_DEPTH_ADMISSION, DEPTH_ADMISSION_DIAGNOSTICS;
 
 extern std::vector<Eigen::Matrix3d> RIC;
 extern std::vector<Eigen::Vector3d> TIC;

@@ -20,12 +20,13 @@ fw_vps_node:
     alignment_ambiguity_radius_px: 30.0
     alignment_initial_cost_ms: 250.0
 
-    # UTM origin for local-frame conversion: UTM - (E0, N0) -> (x, y) metres
-    # leave both at 0.0 to use the tile's own top-left corner as origin
+    # Subtract the projected origin to publish local x/y in metres.
+    # With origin_override false, use the GeoTIFF's top-left corner.
+    origin_override: false
     origin_easting: 0.0
     origin_northing: 0.0
 
     output_frame: "map"
 
-    # XY position variance (m^2) placed on the published Odometry covariance
+    # Base ground-point variance (m^2), divided by the clamped inlier ratio.
     position_covariance_xy: 2.0

@@ -30,7 +30,8 @@ void FwVinsEstimator::addFlappingFactors(ceres::Problem &problem) {
         auto pre=flappingPreintegrations[j];
         if(!pre || !pre->valid)throw std::runtime_error("missing flapping preintegration interval");
         const V12 sigma=coefficientPriorStd(pre->profile);
-        problem.AddResidualBlock(new MotionFactor(pre,biasNoise(),g,sigma),nullptr,flappingBlocks(j-1));
+        // One loss per whitened 9+6+12 block; sample and coefficient priors stay independent.
+        problem.AddResidualBlock(new MotionFactor(pre,biasNoise(),g,sigma),imuLoss.get(),flappingBlocks(j-1));
         for(auto&r:pre->explicit_samples) if(samples.insert(r->latent_correction).second && !contains(last_marginalization_parameter_blocks,r->latent_correction))
             problem.AddResidualBlock(new SamplePrior(r),nullptr,r->latent_correction);
     }
@@ -45,7 +46,7 @@ void FwVinsEstimator::marginalizeFlapping(MarginalizationInfo *info) {
     const auto blocks=flappingBlocks(0);
     std::vector<int> drop{0,1,2};
     for(size_t b=6;b<blocks.size();++b)if(!surviving.count(blocks[b]))drop.push_back(b);
-    info->addResidualBlockInfo(new ResidualBlockInfo(new MotionFactor(pre,biasNoise(),g,coefficientPriorStd(pre->profile)),nullptr,blocks,drop));
+    info->addResidualBlockInfo(new ResidualBlockInfo(new MotionFactor(pre,biasNoise(),g,coefficientPriorStd(pre->profile)),imuLoss.get(),blocks,drop));
     for(auto&r:pre->explicit_samples)if(!contains(last_marginalization_parameter_blocks,r->latent_correction)) {
         std::vector<int>d;if(!surviving.count(r->latent_correction))d.push_back(0);
         info->addResidualBlockInfo(new ResidualBlockInfo(new SamplePrior(r),nullptr,{r->latent_correction},d));

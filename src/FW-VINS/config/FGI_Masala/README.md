@@ -1,4 +1,4 @@
-# FGI Masala stereo + IMU configuration
+# FGI Masala camera + IMU configurations
 
 This is a new dataset configuration, not a copy of the FWAF device setup.
 No existing VINS source or FWAF/EuRoC calibration was overwritten.
@@ -17,9 +17,11 @@ Cite George et al., *Drones* 2023, 7(1), 36, https://doi.org/10.3390/drones70100
 - `td: 0` is an initial assumption: the download does not provide a calibrated
   camera-IMU time offset. It is not a claim of verified hardware synchronization.
 - Gravity magnitude9.81 is a conventional initial setting, not a local measurement.
-- Flapping, mono-only structureless initialization and loop closure are disabled.
-- Output is the new `results/FGI_Masala/60_2/vins` directory. Start via the workspace
-  integration so relative output paths have a predictable working directory.
+- Flapping preintegration, structureless initialization, multi-frame SVD, custom
+  sliding-window losses and loop closure are disabled by the presets or code defaults.
+- `fgi_stereo_imu.yaml` writes to `results/FGI_Masala/60_2/vins`; the integrated
+  `fgi_mono_imu_gpu.yaml` uses `results/FGI_Masala/60_2/vins_mono_gpu`.
+  The fusion viewer resolves the latter under its isolated VINS working directory.
 
 The data retains original sensor values and acquisition/record timestamps.
 `fgi_mono_imu_gpu.yaml` uses shared CUDA-undistorted left images; raw and output

@@ -17,7 +17,7 @@ CONFIG = ROOT/'src/fw_vig_fusion/config'
 def test_fgi_profile_keeps_the_existing_default_settings_and_backend():
     cfg = load_config(CONFIG/'fgi_vig_fusion.yaml')
     assert cfg['profile'] == dict(dataset='FGI_Masala',ready=True,status='tested_on_fgi')
-    assert cfg['vps']['backend'] == 'classical'
+    assert cfg['vps']['backend'] == 'onnx'
     assert set(cfg['vps']['classical']) == CLASSICAL_KEYS
     p = matcher_parameters(cfg['vps'])
     assert p['alignment_budget_ms'] == 900. and p['alignment_max_attempts'] == 3
@@ -76,7 +76,7 @@ def test_grouped_prediction_and_legacy_prediction_map_to_the_same_ros_parameters
 def test_backend_switch_does_not_change_common_search_or_quality():
     cfg = load_config(CONFIG/'fgi_vig_fusion.yaml')
     before = matcher_parameters(cfg['vps'])
-    cfg['vps']['backend'] = 'onnx'
+    cfg['vps']['backend'] = 'classical'
     assert matcher_parameters(cfg['vps']) == before
 
 

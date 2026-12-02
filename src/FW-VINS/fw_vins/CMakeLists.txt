@@ -77,6 +77,7 @@ add_library(fw_vins_lib
     src/initial/initial_ex_rotation.cpp
     src/initial/structureless_options.cpp
     src/initial/structureless_initialization.cpp
+    src/initial/rest_seed.cpp
     src/initial/drt_seed.cpp
     src/initial/structureless_condition.cpp
     src/initial/thirdparty_viba.cpp
@@ -115,11 +116,33 @@ install(
 
 if(BUILD_TESTING)
     enable_testing()
+    add_executable(test_rest_initialization tests/test_rest_initialization.cpp)
+    target_compile_options(test_rest_initialization PRIVATE -O1)
+    target_link_libraries(test_rest_initialization fw_vins_lib)
+    ament_target_dependencies(test_rest_initialization rclcpp rcpputils)
+    add_test(NAME rest_initialization COMMAND test_rest_initialization)
+
+    add_executable(test_multiframe_svd tests/test_multiframe_svd.cpp)
+    target_link_libraries(test_multiframe_svd fw_vins_lib)
+    ament_target_dependencies(test_multiframe_svd rclcpp rcpputils)
+    add_test(NAME multiframe_svd COMMAND test_multiframe_svd)
+
+    add_executable(test_flapping_imu_loss tests/test_flapping_imu_loss.cpp)
+    target_compile_options(test_flapping_imu_loss PRIVATE -O1)
+    target_link_libraries(test_flapping_imu_loss fw_vins_lib)
+    ament_target_dependencies(test_flapping_imu_loss rclcpp rcpputils)
+    add_test(NAME flapping_imu_loss COMMAND test_flapping_imu_loss)
+endif()
+
+# Older checkouts may also carry the standalone reference-factor test suite.
+if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_flapping.cpp")
     add_executable(test_flapping tests/test_flapping.cpp)
     target_compile_options(test_flapping PRIVATE -O1)
     target_link_libraries(test_flapping fw_vins_lib)
     ament_target_dependencies(test_flapping rclcpp rcpputils)
     add_test(NAME flapping_preintegration COMMAND test_flapping)
+endif()
+if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_structureless.cpp")
     # Test only: evaluate the verbatim upstream residuals without using their
     # inconsistent analytical Jacobians or manifold in the production solver.
     set(BA_REFERENCE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/structureless_vi_ba/upstream")

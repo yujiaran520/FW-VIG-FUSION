@@ -7,21 +7,32 @@ FW-VIG-FUSION的视觉惯性模块，ROS包名`fw_vins`，可执行文件`fw_vin
 # 在工作区根目录执行
 bash build_fw_vig_fusion.bash
 source setup_fw_vig_fusion.bash
-python3 scripts/start_fw_vins.py \
+python3 -m fw_vig_fusion.fw_vins_launcher \
   src/FW-VINS/config/FWAF-VID/d435i_imu_mono.yaml --output results/new_run
 ```
 
 该入口隔离输出，按配置决定是否启动`fw_loop_fusion_node`，不播放bag或启动RViz。
-也可直接执行`ros2 run fw_vins fw_vins_node /absolute/path/config.yaml`，但必须自行保护已有输出。
+也可直接执行 `ros2 run fw_vins fw_vins_node /absolute/path/config.yaml`；此时需自行创建可写的
+`output_path` 并保护已有输出。`config/kitti_raw/` 需要预先发布矫正后的双目灰度图，
+话题默认与 `config/kitti_odom/` 相同（`/leftImage`、`/rightImage`）。
 
-命名重构不调整传感器值、标定、时间戳、后端频率、初始化／预积分模型或验收门槛。
-默认关闭扑翼扩展、无结构初始化和回环；配置与原理见：
+FWAF-VID 配置默认关闭扑翼预积分、无结构初始化、滑窗后端改进（3a 多帧 SVD 深度初值、
+3b 残差核加权）和回环。配置与原理见：
 
 - [FWAF-VID配置](config/FWAF-VID/README.md)
 - [FGI Masala配置](config/FGI_Masala/README.md)
-- [初始化](fw_vins/docs/structureless_initialization.md)
+- [改进二：仅动态 DRT＋VI-BA / 静转动优先、同窗回退 DRT](fw_vins/docs/structureless_initialization.md)
 - [扑翼预积分](fw_vins/docs/flapping_preintegration.md)
 - [可选回环](fw_loop_fusion/docs/loop_configuration.md)
+
+对应目标图中的研究一：噪声与预积分、鲁棒初始化、滑窗稳健优化；以及研究三的一部分：
+`max_cnt`／`min_dist` 控制跟踪点，`freq` 控制后端入帧，`WINDOW_SIZE` 为编译期滑窗参数。
+`max_solver_time` 是单次 Ceres 求解的秒级软上限，不能换算为整帧频率。
+回放证据和仍待验证的目标见 [改进目标与进度](../../改进目标与进度.md)。
+
+播放 bag 无须安装相机驱动。使用 RealSense 实机采集时，可通过
+[`realsense_install.sh`](realsense_install.sh) 安装 ROS 2 Humble 的相机驱动；
+驱动采用自身的 `rs_launch.py`，传感器话题和标定须与所选 FW-VINS 配置对应。
 
 `camera_models`保留上游相机模型；`fw_global_fusion`为上游独立GNSS融合组件，
 不进入默认构建或FW-VIG-FUSION定位链路。

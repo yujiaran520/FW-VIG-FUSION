@@ -14,3 +14,5 @@
 **/.pytest_cache export-ignore
 .env* export-ignore
 *.local.yaml export-ignore
+/command.sh whitespace=-blank-at-eof
+/docs/v0.4/*.csv text eol=lf

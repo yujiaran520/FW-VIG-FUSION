@@ -65,7 +65,8 @@ class FwUkfNode : public rclcpp::Node {
 
   MeasurementQueue measurement_queue_;
 
-  double last_vio_vx_{0.0};
-  double last_vio_vy_{0.0};
-  double last_vio_time_{-1.0};
+  int64_t filter_origin_ns_{0};
+  int64_t last_measurement_stamp_ns_{0};
+  Eigen::Vector2d bootstrap_velocity_{Eigen::Vector2d::Zero()};
+  int64_t bootstrap_velocity_stamp_ns_{-1};
 };

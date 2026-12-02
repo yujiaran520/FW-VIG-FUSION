@@ -36,8 +36,9 @@ FwUkfNode::FwUkfNode(const rclcpp::NodeOptions& options)
 void FwUkfNode::reset() {
   clearMeasurementQueue();
   filter_.reset();
-  last_vio_vx_ = last_vio_vy_ = 0.0;
-  last_vio_time_ = -1.0;
+  filter_origin_ns_ = last_measurement_stamp_ns_ = 0;
+  bootstrap_velocity_.setZero();
+  bootstrap_velocity_stamp_ns_ = -1;
 }
 
 void FwUkfNode::diagnose(const char* result, double stamp, int type) {
@@ -56,36 +57,48 @@ void FwUkfNode::update() {
     reset();
   }
   last_expected = current;
-  const double cutoff = current.seconds() - params_.measurement_delay_s;
+  // Work in acquisition order. The wall timer only drains/publishes; ROS time
+  // controls when a measurement is mature and when the estimate goes stale.
+  const int64_t now_ns = current.nanoseconds();
   while (!measurement_queue_.empty()) {
     auto z = measurement_queue_.top();
-    if (z->time > cutoff) break;
+    if ((now_ns - z->stamp_ns) * 1e-9 < params_.measurement_delay_s) break;
     measurement_queue_.pop();
-    if (filter_.isInitialized() && z->time < filter_.getLastMeasurementTime()) {
-      diagnose("late_rejected", z->time, z->type);
+    const double stamp_s = z->stamp_ns * 1e-9;
+    if (filter_.isInitialized() && z->stamp_ns < last_measurement_stamp_ns_) {
+      diagnose("late_rejected", stamp_s, z->type);
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
                            "Dropping late measurement outside reorder window");
       continue;
     }
     if (!filter_.isInitialized()) {
       if (z->type != MeasurementTypeVps) {
-        diagnose("waiting_for_vps_bootstrap", z->time, z->type);
+        // Cache from the sorted queue, so fresher arrivals cannot hide the
+        // most recent eligible VIO velocity at the first VPS acquisition.
+        bootstrap_velocity_ = z->measurement.tail<2>();
+        bootstrap_velocity_stamp_ns_ = z->stamp_ns;
+        diagnose("waiting_for_vps_bootstrap", stamp_s, z->type);
         continue;
       }
       Measurement boot(STATE_SIZE);
       boot.type = MeasurementTypeBootstrap;
-      boot.time = z->time;
-      const bool velocity_available = last_vio_time_ >= 0.0 &&
-          last_vio_time_ <= z->time && z->time - last_vio_time_ < params_.sensor_timeout_s;
-      boot.measurement << z->measurement(0), z->measurement(1),
-          velocity_available ? last_vio_vx_ : 0.0,
-          velocity_available ? last_vio_vy_ : 0.0;
-      boot.covariance = params_.initialCov;
-      boot.covariance.block<2, 2>(0, 0) = z->covariance;
+      boot.measurement.setZero();
+      boot.measurement.head<2>() = z->measurement;
+      if (bootstrap_velocity_stamp_ns_ >= 0 &&
+          (z->stamp_ns - bootstrap_velocity_stamp_ns_) * 1e-9 < params_.sensor_timeout_s) {
+        boot.measurement.tail<2>() = bootstrap_velocity_;
+      }
+      // VPS supplies position covariance; the velocity prior is independent.
+      boot.covariance.setZero();
+      boot.covariance.topLeftCorner<2, 2>() = z->covariance;
+      boot.covariance.bottomRightCorner<2, 2>() = params_.initialCov.bottomRightCorner<2, 2>();
+      filter_origin_ns_ = last_measurement_stamp_ns_ = z->stamp_ns;
       filter_.processMeasurement(boot);
-      diagnose("bootstrap", z->time, z->type);
+      diagnose("bootstrap", stamp_s, z->type);
       continue;
     }
+    // Subtract the epoch at integer precision before the core uses seconds.
+    z->time = (z->stamp_ns - filter_origin_ns_) * 1e-9;
     if (z->type == MeasurementTypeVps && params_.vps_chi2_threshold > 0.0) {
       const double dt = z->time - filter_.getLastMeasurementTime();
       Eigen::Matrix4d F = Eigen::Matrix4d::Identity();
@@ -97,17 +110,18 @@ void FwUkfNode::update() {
       const Eigen::Matrix2d S = P.block<2, 2>(0, 0) + z->covariance;
       const double d2 = innovation.dot(S.ldlt().solve(innovation));
       if (!std::isfinite(d2) || d2 > params_.vps_chi2_threshold) {
-        diagnose("innovation_rejected", z->time, z->type);
+        diagnose("innovation_rejected", stamp_s, z->type);
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
                              "VPS chi2 reject: d2=%.3f", d2);
         continue;
       }
     }
     filter_.processMeasurement(*z);
-    diagnose("accepted", z->time, z->type);
+    last_measurement_stamp_ns_ = z->stamp_ns;
+    diagnose("accepted", stamp_s, z->type);
   }
   if (filter_.isInitialized() &&
-      current.seconds() - filter_.getLastMeasurementTime() <= params_.sensor_timeout_s) {
+      (now_ns - last_measurement_stamp_ns_) * 1e-9 <= params_.sensor_timeout_s) {
     odom_pub_->publish(getFilteredOdomMessage());
   }
 }
@@ -117,7 +131,7 @@ nav_msgs::msg::Odometry FwUkfNode::getFilteredOdomMessage() {
   const auto& P = filter_.getCovariance();
   nav_msgs::msg::Odometry odom;
   // This is the estimate's measurement epoch, not the wall/timer publish time.
-  odom.header.stamp = rclcpp::Time(static_cast<int64_t>(filter_.getLastMeasurementTime() * 1e9));
+  odom.header.stamp = rclcpp::Time(last_measurement_stamp_ns_);
   odom.header.frame_id = odom_frame_;
   odom.child_frame_id = base_link_frame_;
   odom.pose.pose.position.x = x(StateX);
@@ -145,7 +159,7 @@ void FwUkfNode::vioCallback(const nav_msgs::msg::Odometry::SharedPtr msg) {
   const int size = params_.vio_fuse_position ? VIO_SIZE : 2;
   auto z = std::make_shared<Measurement>(size);
   z->type = params_.vio_fuse_position ? MeasurementTypeVio : MeasurementTypeVioVelocity;
-  z->time = rclcpp::Time(msg->header.stamp).seconds();
+  z->stamp_ns = rclcpp::Time(msg->header.stamp).nanoseconds();
   z->covariance.setZero();
   const auto& p = msg->pose.pose.position;
   const auto& v = msg->twist.twist.linear;
@@ -160,14 +174,11 @@ void FwUkfNode::vioCallback(const nav_msgs::msg::Odometry::SharedPtr msg) {
   if (!z->measurement.allFinite() || !z->covariance.allFinite() ||
       (z->covariance - z->covariance.transpose()).norm() > 1e-6 ||
       Eigen::LLT<Eigen::MatrixXd>(z->covariance).info() != Eigen::Success) {
-    diagnose("invalid_covariance_or_value", z->time, z->type);
+    diagnose("invalid_covariance_or_value", z->stamp_ns * 1e-9, z->type);
     return;
   }
-  last_vio_vx_ = v.x;
-  last_vio_vy_ = v.y;
-  last_vio_time_ = z->time;
   if (measurement_queue_.size() >= static_cast<size_t>(params_.max_queue_size)) {
-    diagnose("queue_full", z->time, z->type);
+    diagnose("queue_full", z->stamp_ns * 1e-9, z->type);
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Measurement queue full; dropping incoming VIO");
     return;
   }
@@ -178,18 +189,18 @@ void FwUkfNode::vpsCallback(const nav_msgs::msg::Odometry::SharedPtr msg) {
   if (msg->header.frame_id != odom_frame_) return;
   auto z = std::make_shared<Measurement>(VPS_SIZE);
   z->type = MeasurementTypeVps;
-  z->time = rclcpp::Time(msg->header.stamp).seconds();
+  z->stamp_ns = rclcpp::Time(msg->header.stamp).nanoseconds();
   z->measurement << msg->pose.pose.position.x, msg->pose.pose.position.y;
   for (int i = 0; i < 2; ++i)
     for (int j = 0; j < 2; ++j) z->covariance(i, j) = msg->pose.covariance[6 * i + j];
   if (!z->measurement.allFinite() || !z->covariance.allFinite() ||
       (z->covariance - z->covariance.transpose()).norm() > 1e-6 ||
       Eigen::LLT<Eigen::MatrixXd>(z->covariance).info() != Eigen::Success) {
-    diagnose("invalid_covariance_or_value", z->time, z->type);
+    diagnose("invalid_covariance_or_value", z->stamp_ns * 1e-9, z->type);
     return;
   }
   if (measurement_queue_.size() >= static_cast<size_t>(params_.max_queue_size)) {
-    diagnose("queue_full", z->time, z->type);
+    diagnose("queue_full", z->stamp_ns * 1e-9, z->type);
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Measurement queue full; dropping incoming VPS");
     return;
   }

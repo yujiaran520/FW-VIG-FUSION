@@ -8,6 +8,7 @@
  *******************************************************/
 
 #include "parameters.h"
+#include "backend_options.h"
 #include "../factor/flapping_model.h"
 #include "../initial/structureless_initialization.h"
 #include <cmath>
@@ -27,6 +28,8 @@ double FREQ;
 int DIAGNOSTICS;
 int MECHANISM_DIAGNOSTICS = 0;
 int ABLATION_FORCE_OLDEST = 0;
+int DELAYED_DEPTH_ADMISSION = 0, DEPTH_ADMISSION_DIAGNOSTICS = 0;
+BackendOptions backend_options;
 
 std::vector<Eigen::Matrix3d> RIC;
 std::vector<Eigen::Vector3d> TIC;
@@ -204,6 +207,9 @@ void readParameters(std::string config_file)
         "flapping_preintegration_enabled", "flapping_frequency_hz", "flapping_observer_window_s",
         "flapping_min_frequency_hz", "flapping_max_frequency_hz", "flapping_nuisance_fraction",
         "imu_clipping_limits", "imu_clipping_excess_prior_scale", "flapping_shared_boundary_samples"};
+    const std::set<std::string> svdKeys{
+        "multiframe_svd_enabled", "multiframe_svd_reprojection_px",
+        "multiframe_svd_min_depth_m", "multiframe_svd_min_ray_cross_sq"};
     std::set<std::string> seenKeys;
     for (auto it = fsSettings.root().begin(); it != fsSettings.root().end(); ++it)
     {
@@ -212,13 +218,15 @@ void readParameters(std::string config_file)
             throw std::runtime_error("duplicate configuration key: " + key);
         if ((key.find("flapping_") == 0 || key.find("imu_clipping_") == 0) && !flappingKeys.count(key))
             throw std::runtime_error("unknown flapping/clipping option: " + key);
+        if (key.find("multiframe_svd_") == 0 && !svdKeys.count(key))
+            throw std::runtime_error("unknown multiframe SVD option: " + key);
         if (key.find("ablation_") == 0 && key != "ablation_force_oldest_marginalization")
             throw std::runtime_error("unknown ablation option: " + key);
         if (key.size() > 1 && key[0] == 'v' && std::isdigit(static_cast<unsigned char>(key[1])) && key.find('_') != std::string::npos)
             throw std::runtime_error("version-prefixed configuration key is obsolete: " + key + "; see config/FWAF-VID/README.md");
     }
     flapping::options = flapping::Options();
-    auto readFlappingScalar = [&](const char *key, double &value)
+    auto readScalar = [&](const char *key, double &value)
     {
         const cv::FileNode node = fsSettings[key];
         if (node.empty()) return;
@@ -227,25 +235,27 @@ void readParameters(std::string config_file)
         value = static_cast<double>(node);
     };
     double enabled = 0.;
-    readFlappingScalar("flapping_preintegration_enabled", enabled);
+    readScalar("flapping_preintegration_enabled", enabled);
     if (enabled != 0. && enabled != 1.)
         throw std::runtime_error("flapping_preintegration_enabled must be 0 or 1");
     flapping::options.enabled = enabled == 1.;
     auto readFlag = [&](const char *key, int fallback) {
         double value = fallback;
-        readFlappingScalar(key, value);
+        readScalar(key, value);
         if(value != 0. && value != 1.)throw std::runtime_error(std::string(key)+" must be 0 or 1");
         return static_cast<int>(value);
     };
     flapping::options.shared_boundary_samples = readFlag("flapping_shared_boundary_samples", 1);
     ABLATION_FORCE_OLDEST = readFlag("ablation_force_oldest_marginalization", 0);
     MECHANISM_DIAGNOSTICS = readFlag("mechanism_diagnostics", 0);
-    readFlappingScalar("flapping_frequency_hz", flapping::options.frequency_hz);
-    readFlappingScalar("flapping_observer_window_s", flapping::options.observer_window_s);
-    readFlappingScalar("flapping_min_frequency_hz", flapping::options.min_frequency_hz);
-    readFlappingScalar("flapping_max_frequency_hz", flapping::options.max_frequency_hz);
-    readFlappingScalar("flapping_nuisance_fraction", flapping::options.nuisance_fraction);
-    readFlappingScalar("imu_clipping_excess_prior_scale", flapping::options.clipping_excess_prior_scale);
+    DELAYED_DEPTH_ADMISSION = readFlag("delayed_depth_admission", 0);
+    DEPTH_ADMISSION_DIAGNOSTICS = readFlag("depth_admission_diagnostics", 0);
+    readScalar("flapping_frequency_hz", flapping::options.frequency_hz);
+    readScalar("flapping_observer_window_s", flapping::options.observer_window_s);
+    readScalar("flapping_min_frequency_hz", flapping::options.min_frequency_hz);
+    readScalar("flapping_max_frequency_hz", flapping::options.max_frequency_hz);
+    readScalar("flapping_nuisance_fraction", flapping::options.nuisance_fraction);
+    readScalar("imu_clipping_excess_prior_scale", flapping::options.clipping_excess_prior_scale);
     if (!fsSettings["imu_clipping_limits"].empty())
     {
         const cv::FileNode node = fsSettings["imu_clipping_limits"];
@@ -260,6 +270,45 @@ void readParameters(std::string config_file)
         }
     }
     flapping::options.validate();
+
+    backend_options = BackendOptions{};
+    auto readPositive = [&](const char *key, double &value) {
+        readScalar(key, value);
+        if (!std::isfinite(value) || value <= 0.)
+            throw std::runtime_error(std::string(key) + " must be finite and positive");
+    };
+    // An old disabled option is safe to keep; its thresholds do not apply to SVD.
+    if (readFlag("multiview_seed_enabled", 0))
+        throw std::runtime_error("multiview_seed_enabled is obsolete; use multiframe_svd_enabled and the new thresholds");
+    auto &svd = backend_options.multiframe_svd;
+    svd.enabled = readFlag("multiframe_svd_enabled", 0);
+    readPositive("multiframe_svd_reprojection_px", svd.reprojection_px);
+    readPositive("multiframe_svd_min_depth_m", svd.min_depth_m);
+    readPositive("multiframe_svd_min_ray_cross_sq", svd.min_ray_cross_sq);
+    auto readLossType = [&](const char *key) {
+        const cv::FileNode node = fsSettings[key];
+        if (node.empty()) return LossType::Huber;
+        if (node.isString()) {
+            const std::string name = node.string();
+            if (name == "none") return LossType::None;
+            if (name == "huber") return LossType::Huber;
+            if (name == "cauchy") return LossType::Cauchy;
+            if (name == "soft_l1") return LossType::SoftL1;
+        }
+        throw std::runtime_error(std::string(key) + " must be none, huber, cauchy or soft_l1");
+    };
+    // ROS1 joint-Huber configurations specify scales but no kernel types.
+    auto keyOrLegacy = [&](const char *key, const char *legacy) {
+        if (fsSettings[legacy].empty()) return key;
+        if (!fsSettings[key].empty())
+            throw std::runtime_error(std::string("choose ") + key + " or " + legacy + ", not both");
+        return legacy;
+    };
+    backend_options.loss_enabled = readFlag(keyOrLegacy("backend_loss_enabled", "combined_huber_enable"), 0);
+    backend_options.imu_loss.type = readLossType("imu_loss_type");
+    backend_options.visual_loss.type = readLossType("visual_loss_type");
+    readPositive(keyOrLegacy("imu_loss_scale", "IMU_huber_value"), backend_options.imu_loss.scale);
+    readPositive(keyOrLegacy("visual_loss_scale", "Visual_huber_value"), backend_options.visual_loss.scale);
 
     fsSettings["image0_topic"] >> IMAGE0_TOPIC;
     fsSettings["image1_topic"] >> IMAGE1_TOPIC;
@@ -369,11 +418,21 @@ void readParameters(std::string config_file)
     MIN_PARALLAX = MIN_PARALLAX / FOCAL_LENGTH;
 
     fsSettings["output_path"] >> OUTPUT_FOLDER;
+    if (OUTPUT_FOLDER.empty())
+        throw std::runtime_error("output_path must name a directory");
 
     NUM_OF_CAM = fsSettings["num_of_cam"];
     if (NUM_OF_CAM != 1 && NUM_OF_CAM != 2)
         throw std::runtime_error("num_of_cam must be 1 or 2");
     STEREO = NUM_OF_CAM == 2;
+    if (IMAGE0_TOPIC.empty() || (STEREO && IMAGE1_TOPIC.empty()) || (USE_IMU && IMU_TOPIC.empty()))
+        throw std::runtime_error("image0_topic and any enabled image1_topic/imu_topic must not be empty");
+    if (svd.enabled && (STEREO || !USE_IMU || DELAYED_DEPTH_ADMISSION))
+        throw std::runtime_error("multiframe_svd_enabled requires mono + IMU and no delayed_depth_admission");
+    if (backend_options.usesImuLoss() && !USE_IMU)
+        throw std::runtime_error("IMU loss requires imu: 1; use imu_loss_type: none for visual weighting only");
+    if (DELAYED_DEPTH_ADMISSION && (STEREO || !USE_IMU))
+        throw std::runtime_error("delayed_depth_admission prototype requires mono + IMU");
     if(structureless::options.enabled && (!USE_IMU || STEREO))
         throw std::runtime_error("structureless_initialization requires imu: 1 and num_of_cam: 1");
     if(structureless::options.enabled && ((ACC_N.array()<=0.).any() || (GYR_N.array()<=0.).any() ||

@@ -12,6 +12,7 @@
 #include <thread>
 #include <atomic>
 #include <mutex>
+#include <memory>
 #include <fstream>
 #include <std_msgs/msg/header.h>
 #include <std_msgs/msg/float32.h>
@@ -131,6 +132,10 @@ class FwVinsEstimator
     flapping::V12 flappingPriorStd = flapping::V12::Constant(1e-5);
     std::ofstream flappingDiagnostics;
     std::ofstream backendFrameDiagnostics;
+    std::ofstream depthAdmissionDiagnostics;
+    double depthBuildMs = 0., depthMargMs = 0., depthInitialCost = 0., depthFinalCost = 0.;
+    double depthReprojSsq = 0.;
+    int depthReprojCount = 0;
     std::ofstream mechanismDiagnostics;
     std::ofstream structurelessDiagnostics;
     std::ofstream initializationEvents;
@@ -211,4 +216,7 @@ class FwVinsEstimator
 
     bool initFirstPoseFlag;
     bool initThreadFlag;
+
+  private:
+    std::unique_ptr<ceres::LossFunction> imuLoss, visualLoss;
 };

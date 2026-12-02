@@ -2,8 +2,8 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>fw_vins</name>
-  <version>0.3.0</version>
-  <description>FW-VINS visual-inertial estimator with optional DRT-L/T and structureless VI-BA initialization.</description>
+  <version>0.4.0</version>
+  <description>FW-VINS estimator with optional flapping preintegration, structureless initialization, multi-frame SVD depth seeds and robust sliding-window losses.</description>
   <maintainer email="add-nuc-gpu@todo.todo">add-nuc-gpu</maintainer>
   <license>GPL-3.0-only</license>
 

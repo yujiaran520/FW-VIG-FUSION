@@ -8,6 +8,50 @@
  *******************************************************/
 
 #include "feature_manager.h"
+#include "backend_options.h"
+#include "depth_geometry.h"
+#include "multiframe_svd.h"
+
+namespace {
+double fitMultiframeDepth(const FeaturePerId &track, int frame_count, const Vector3d Ps[],
+                          const Matrix3d Rs[], const Vector3d &tic, const Matrix3d &ric)
+{
+    const auto &options = backend_options.multiframe_svd;
+    const double prior = track.estimated_depth;
+    const double fallback = std::isfinite(prior) && prior > options.min_depth_m ? prior : INIT_DEPTH;
+    const int anchor = track.start_frame;
+    if (anchor < 0 || anchor > frame_count ||
+        track.feature_per_frame.size() > static_cast<size_t>(frame_count - anchor + 1))
+        return fallback;
+
+    const auto &first = track.feature_per_frame.front().point;
+    if (!first.allFinite() || first.z() <= 1e-12)
+        return fallback;
+    const Vector3d anchor_ray = first / first.z();
+    const Matrix3d anchor_rotation = Rs[anchor] * ric;
+    const Vector3d anchor_position = Ps[anchor] + Rs[anchor] * tic;
+    if (!anchor_ray.allFinite() || !anchor_rotation.allFinite() || !anchor_position.allFinite())
+        return fallback;
+    std::vector<multiframe_svd::View> views;
+    views.reserve(track.feature_per_frame.size());
+    views.push_back({Matrix3d::Identity(), Vector3d::Zero(), anchor_ray});
+    for (size_t k = 1; k < track.feature_per_frame.size(); ++k) {
+        const auto &point = track.feature_per_frame[k].point;
+        if (!point.allFinite() || point.z() <= 1e-12)
+            continue;
+        const int j = anchor + static_cast<int>(k);
+        const Matrix3d rotation = (Rs[j] * ric).transpose();
+        const Vector3d position = Ps[j] + Rs[j] * tic;
+        const Vector3d ray = point / point.z();
+        const Matrix3d relative_rotation = rotation * anchor_rotation;
+        const Vector3d translation = rotation * (anchor_position - position);
+        if (ray.allFinite() && relative_rotation.allFinite() && translation.allFinite())
+            views.push_back({relative_rotation, translation, ray});
+    }
+    const double depth = multiframe_svd::fit(views, prior, FOCAL_LENGTH, options);
+    return std::isfinite(depth) && depth > options.min_depth_m ? depth : fallback;
+}
+} // namespace
 
 int FeaturePerId::endFrame()
 {
@@ -32,6 +76,19 @@ void FeatureManager::setRic(Matrix3d _ric[])
 void FeatureManager::clearState()
 {
     feature.clear();
+    delayedDepth = false;
+}
+
+void FeatureManager::beginDelayedDepth()
+{
+    if (delayedDepth) return;
+    delayedDepth = true;
+    // Preserve optimized handoff landmarks. Short, never-optimized seeds are
+    // re-evaluated as pending, not mistaken for measured metric depth.
+    for (auto &f : feature) {
+        f.depth_admitted = f.solve_flag == 1 && std::isfinite(f.estimated_depth) && f.estimated_depth > 0;
+        if (!f.depth_admitted) f.estimated_depth = -1.;
+    }
 }
 
 int FeatureManager::getFeatureCount()
@@ -40,7 +97,7 @@ int FeatureManager::getFeatureCount()
     for (auto &it : feature)
     {
         it.used_num = it.feature_per_frame.size();
-        if (it.used_num >= 4)
+        if (usableForBA(it))
         {
             cnt++;
         }
@@ -145,7 +202,7 @@ void FeatureManager::setDepth(const VectorXd &x)
     for (auto &it_per_id : feature)
     {
         it_per_id.used_num = it_per_id.feature_per_frame.size();
-        if (it_per_id.used_num < 4)
+        if (!usableForBA(it_per_id))
             continue;
 
         it_per_id.estimated_depth = 1.0 / x(++feature_index);
@@ -183,7 +240,7 @@ VectorXd FeatureManager::getDepthVector()
     for (auto &it_per_id : feature)
     {
         it_per_id.used_num = it_per_id.feature_per_frame.size();
-        if (it_per_id.used_num < 4)
+        if (!usableForBA(it_per_id))
             continue;
 #if 1
         dep_vec(++feature_index) = 1. / it_per_id.estimated_depth;
@@ -299,12 +356,56 @@ void FeatureManager::initFramePoseByPnP(int frameCnt, Vector3d Ps[], Matrix3d Rs
     }
 }
 
-void FeatureManager::triangulate(int frameCnt, Vector3d Ps[], Matrix3d Rs[], Vector3d tic[], Matrix3d ric[])
+void FeatureManager::triangulate(int frameCnt, Vector3d Ps[], Matrix3d Rs[], Vector3d tic[], Matrix3d ric[],
+                                 bool useMultiframeSvd)
 {
+    depthStats = {};
     for (auto &it_per_id : feature)
     {
-        if (it_per_id.estimated_depth > 0)
+        // Only the post-handoff caller enables SVD. Keep depths already optimized at handoff.
+        const bool trySvd = useMultiframeSvd && !STEREO && it_per_id.solve_flag == 0 &&
+                            !it_per_id.multiframe_svd_tried && usableForBA(it_per_id);
+        if (it_per_id.estimated_depth > 0 && !trySvd)
             continue;
+
+        if (!STEREO && (delayedDepth || DEPTH_ADMISSION_DIAGNOSTICS)) {
+            const auto &obs = it_per_id.feature_per_frame;
+            if (obs.size() < (delayedDepth ? 4u : 2u)) continue;
+            const int a = it_per_id.start_frame;
+            const Matrix3d R0 = Rs[a]*ric[0];
+            const Vector3d C0 = Ps[a]+Rs[a]*tic[0];
+            std::vector<depth_geometry::View> views;
+            double raw = 0.;
+            for (size_t k=0; k<obs.size(); ++k) {
+                const int j = a+static_cast<int>(k);
+                const Matrix3d R = R0.transpose()*Rs[j]*ric[0];
+                views.push_back({R0.transpose()*(Ps[j]+Rs[j]*tic[0]-C0),
+                    R*obs[k].point.normalized(), R.transpose(), obs[k].point.hnormalized()});
+                raw = std::max(raw, (views.back().uv-views.front().uv).norm());
+            }
+            const double px = FOCAL_LENGTH*depth_geometry::maxAngle(views);
+            ++depthStats.attempts; depthStats.angle_sum += px; depthStats.raw_sum += raw*FOCAL_LENGTH;
+            if (delayedDepth) {
+                if (px < 3.) ++depthStats.low_angle;
+                else if (!depth_geometry::fit(views, FOCAL_LENGTH, it_per_id.estimated_depth))
+                    ++depthStats.geometry;
+                else {
+                    it_per_id.depth_admitted = true;
+                    ++depthStats.admitted;
+                }
+                continue;
+            }
+        }
+
+        if (trySvd) {
+            it_per_id.multiframe_svd_tried = true;
+            const double prior = it_per_id.estimated_depth;
+            it_per_id.estimated_depth = fitMultiframeDepth(it_per_id, frameCnt, Ps, Rs, tic[0], ric[0]);
+            ++depthStats.svd_attempts;
+            if (it_per_id.estimated_depth != prior)
+                ++depthStats.svd_depth_changes;
+            continue;
+        }
 
         if(STEREO && it_per_id.feature_per_frame[0].is_stereo)
         {
@@ -365,58 +466,11 @@ void FeatureManager::triangulate(int frameCnt, Vector3d Ps[], Matrix3d Rs[], Vec
             localPoint = leftPose.leftCols<3>() * point3d + leftPose.rightCols<1>();
             double depth = localPoint.z();
             if (depth > 0)
-                it_per_id.estimated_depth = depth;
+                { it_per_id.estimated_depth = depth; ++depthStats.admitted; }
             else
-                it_per_id.estimated_depth = INIT_DEPTH;
+                { it_per_id.estimated_depth = INIT_DEPTH; ++depthStats.fallback; }
             continue;
         }
-        it_per_id.used_num = it_per_id.feature_per_frame.size();
-        if (it_per_id.used_num < 4)
-            continue;
-
-        int imu_i = it_per_id.start_frame, imu_j = imu_i - 1;
-
-        Eigen::MatrixXd svd_A(2 * it_per_id.feature_per_frame.size(), 4);
-        int svd_idx = 0;
-
-        Eigen::Matrix<double, 3, 4> P0;
-        Eigen::Vector3d t0 = Ps[imu_i] + Rs[imu_i] * tic[0];
-        Eigen::Matrix3d R0 = Rs[imu_i] * ric[0];
-        P0.leftCols<3>() = Eigen::Matrix3d::Identity();
-        P0.rightCols<1>() = Eigen::Vector3d::Zero();
-
-        for (auto &it_per_frame : it_per_id.feature_per_frame)
-        {
-            imu_j++;
-
-            Eigen::Vector3d t1 = Ps[imu_j] + Rs[imu_j] * tic[0];
-            Eigen::Matrix3d R1 = Rs[imu_j] * ric[0];
-            Eigen::Vector3d t = R0.transpose() * (t1 - t0);
-            Eigen::Matrix3d R = R0.transpose() * R1;
-            Eigen::Matrix<double, 3, 4> P;
-            P.leftCols<3>() = R.transpose();
-            P.rightCols<1>() = -R.transpose() * t;
-            Eigen::Vector3d f = it_per_frame.point.normalized();
-            svd_A.row(svd_idx++) = f[0] * P.row(2) - f[2] * P.row(0);
-            svd_A.row(svd_idx++) = f[1] * P.row(2) - f[2] * P.row(1);
-
-            if (imu_i == imu_j)
-                continue;
-        }
-        assert(svd_idx == svd_A.rows());
-        Eigen::Vector4d svd_V = Eigen::JacobiSVD<Eigen::MatrixXd>(svd_A, Eigen::ComputeThinV).matrixV().rightCols<1>();
-        double svd_method = svd_V[2] / svd_V[3];
-        //it_per_id->estimated_depth = -b / A;
-        //it_per_id->estimated_depth = svd_V[2] / svd_V[3];
-
-        it_per_id.estimated_depth = svd_method;
-        //it_per_id->estimated_depth = INIT_DEPTH;
-
-        if (it_per_id.estimated_depth < 0.1)
-        {
-            it_per_id.estimated_depth = INIT_DEPTH;
-        }
-
     }
 }
 
@@ -457,14 +511,16 @@ void FeatureManager::removeBackShiftDepth(Eigen::Matrix3d marg_R, Eigen::Vector3
             }
             else
             {
+                if (delayedDepth && !it->depth_admitted) { ++it; continue; }
                 Eigen::Vector3d pts_i = uv_i * it->estimated_depth;
                 Eigen::Vector3d w_pts_i = marg_R * pts_i + marg_P;
                 Eigen::Vector3d pts_j = new_R.transpose() * (w_pts_i - new_P);
                 double dep_j = pts_j(2);
                 if (dep_j > 0)
                     it->estimated_depth = dep_j;
-                else
-                    it->estimated_depth = INIT_DEPTH;
+                else if (delayedDepth) {
+                    it->estimated_depth = -1.; it->depth_admitted = false; it->solve_flag = 0;
+                } else it->estimated_depth = INIT_DEPTH;
             }
         }
         // remove tracking-lost feature after marginalize

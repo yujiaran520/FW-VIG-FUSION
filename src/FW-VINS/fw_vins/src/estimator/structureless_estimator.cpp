@@ -20,7 +20,9 @@ bool FwVinsEstimator::initialStructureless() {
         if(!track.observations.empty())input.tracks.push_back(std::move(track));
     }
     const auto result=structureless::initialize(input,structureless::options);
-    initializationReason=result.success?"accepted":result.stage+"/"+result.reason;
+    initializationReason=result.success?result.stage:result.stage+"/"+result.reason;
+    const bool staticAccepted=result.stage=="static_accepted";
+    const char *seedBackend=staticAccepted?"static_imu":structureless::seedBackend(structureless::options);
     if(structureless::options.diagnostics) {
         if(!structurelessDiagnostics.is_open()) {
             structurelessDiagnostics.open(OUTPUT_FOLDER+"/initialization_diagnostics.csv");
@@ -29,7 +31,8 @@ bool FwVinsEstimator::initialStructureless() {
                 "seed_scale,translation_condition,alignment_condition,data_condition,visual_rms_sigma,imu_rms_sigma,"
                 "gyro_ms,seed_ms,refinement_ms,total_ms,solver_iterations,newest_speed_mps,newest_ba_norm,newest_bg_norm,solver_message,"
                 "gyro_bx,gyro_by,gyro_bz,gyro_passes,joint_passes,max_gyro_step,max_acc_step,max_joint_gyr_step,"
-                "seed_backend,seed_gravity_input_norm,seed_gravity_projection_mps2,refinement_backend,drt_mode,native_converged,solver_termination\n";
+                "seed_backend,seed_gravity_input_norm,seed_gravity_projection_mps2,refinement_backend,drt_mode,native_converged,solver_termination,"
+                "rest_reason,rest_ms\n";
             structurelessDiagnostics<<std::setprecision(17);
         }
         auto clean=[](std::string value){for(char &c:value)if(c==',' || c=='\n' || c=='\r')c=' ';return value;};
@@ -43,9 +46,9 @@ bool FwVinsEstimator::initialStructureless() {
             <<(last?last->ba().norm():0.)<<','<<(last?last->bg().norm():0.)<<','<<clean(result.solver_message)<<','
             <<result.gyro_bias.x()<<','<<result.gyro_bias.y()<<','<<result.gyro_bias.z()<<','<<result.gyro_passes<<','
             <<result.joint_passes<<','<<result.gyro_step<<','<<result.acc_step<<','<<result.joint_gyr_step
-            <<','<<structureless::seedBackend(structureless::options)<<','<<result.seed_gravity_input_norm<<','<<result.seed_gravity_projection_mps2
-            <<','<<(structureless::options.refine?structureless::refinementBackend():"none")<<','<<structureless::options.drt_mode
-            <<','<<result.native_converged<<','<<result.solver_termination<<'\n';
+            <<','<<seedBackend<<','<<result.seed_gravity_input_norm<<','<<result.seed_gravity_projection_mps2
+            <<','<<(!staticAccepted && structureless::options.refine?structureless::refinementBackend():"none")<<','<<structureless::options.drt_mode
+            <<','<<result.native_converged<<','<<result.solver_termination<<','<<result.rest_reason<<','<<result.rest_ms<<'\n';
         structurelessDiagnostics.flush();
     }
     if(!result.success) {
@@ -78,7 +81,7 @@ bool FwVinsEstimator::initialStructureless() {
         it->estimated_depth=found==result.depths.end()?-1.:found->second;
         it->solve_flag=found==result.depths.end()?0:1;++it;
     }
-    ROS_INFO("Structureless initialization accepted: tracks=%d pairs=%d depths=%d total=%.3f ms",
-             result.tracks,result.pairs,result.valid_depths,result.total_ms);
+    ROS_INFO("Initialization accepted (%s): tracks=%d pairs=%d depths=%d total=%.3f ms",
+             seedBackend,result.tracks,result.pairs,result.valid_depths,result.total_ms);
     return true;
 }

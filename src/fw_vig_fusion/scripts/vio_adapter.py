@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""VIO/VPS-only planar alignment and image-ground-point -> IMU compensation."""
+"""Fit VIO-to-map SE(2) and convert VPS ground points to horizontal IMU fixes.
+
+Research goal 2: compensate with VIO attitude at the image acquisition epoch.
+This is ground-ray geometry; there is no image deblurring or online height state.
+"""
 import bisect
 import copy
 import json
@@ -60,7 +64,7 @@ class VioAdapter(Node):
         if self.p['geometry_enabled'] and self.p['vps_topic'] == self.p['corrected_vps_topic']:
             raise ValueError('Raw ground and corrected IMU position topics must differ')
         self.history = deque(maxlen=20000)
-        self.pending = deque()
+        self.pending = deque()  # At most 200 fixes waiting for a VIO pose.
         self.samples = deque(maxlen=self.p['max_pairs'])
         self.fit = None
         self.raw_frame = None
@@ -171,6 +175,8 @@ class VioAdapter(Node):
                 continue
             ground = np.array([msg.pose.pose.position.x, msg.pose.pose.position.y])
             if self.fit is None:
+                # Before lock, compare VIO-predicted and matched ground points;
+                # fitting body positions to image footprints would bias SE(2).
                 self.samples.append((stamp, p[:2]+offset, ground))
                 while self.samples and stamp-self.samples[0][0] > self.p['max_calibration_seconds']:
                     self.samples.popleft()
@@ -196,6 +202,8 @@ class VioAdapter(Node):
                 self.get_logger().info(f'Frozen VIO/VPS alignment: yaw={math.degrees(self.fit["yaw"]):.2f} deg, '
                                        f'inliers={self.fit["inliers"]}; no GNSS used')
             if self.vps_pub is not None:
+                # The fit and ground observations are in map axes; the ray
+                # offset starts in VIO axes and must be rotated before subtraction.
                 R = rotation2(self.fit['yaw'])
                 correction = R @ offset
                 out = copy.deepcopy(msg)

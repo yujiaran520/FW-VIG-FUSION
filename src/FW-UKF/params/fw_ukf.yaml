@@ -2,7 +2,7 @@
   ros__parameters:
     use_sim_time: false
 
-    frequency: 10.0
+    frequency: 10.0                    # Standalone wall-timer rate; integration supplies its own.
 
     vps_soft_frames: 1
     vps_chi2_threshold: 9.21
@@ -17,7 +17,8 @@
       0.0,  0.0,  0.0,  1e-1
     ]
 
-    # 4x4 initial estimate covariance (after bootstrap / first VPS)
+    # 4x4 configured prior. Bootstrap replaces position covariance with the VPS
+    # observation and keeps the velocity block; position/velocity cross terms are zero.
     initial_estimate_covariance: [
       1.0, 0.0, 0.0, 0.0,
       0.0, 1.0, 0.0, 0.0,

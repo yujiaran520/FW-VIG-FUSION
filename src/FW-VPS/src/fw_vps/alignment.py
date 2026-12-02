@@ -32,7 +32,7 @@ def validate_alignment_parameters(parameters):
 
 
 class FeatureCache:
-    """Bounded exact-input LRU; identity includes map/model provenance."""
+    """LRU bounds feature arrays, not the loaded map or inference workspace."""
     def __init__(self, identity, max_entries=64, max_bytes=96*1024*1024):
         if not identity or max_entries < 1 or max_bytes < 1:
             raise ValueError('Invalid feature cache bounds/identity')
@@ -404,7 +404,8 @@ class AlignmentStrategy(ImageKernel):
 class ExposureConfirmation:
     """Shared consecutive-exposure, position and rotation confirmation gates.
 
-    Confirmed candidates are NOT published and have no geographic truth guarantee.
+    The caller publishes confirmed candidates after map validation. Consistency
+    between exposures alone cannot prove the geographic match is correct.
     """
     def __init__(self, map_shape, sampling_m, frames=2, *, max_gap_s=3., max_speed_m_s=15.,
                  position_slack_m=10., max_rotation_change_deg=30.):

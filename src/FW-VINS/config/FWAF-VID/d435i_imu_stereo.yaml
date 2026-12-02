@@ -28,7 +28,7 @@ flapping_nuisance_fraction: 0.05
 flapping_shared_boundary_samples: 1
 # 仅实验控制：1 强制传统分支也移除最旧帧，以隔离边缘化策略；0 保留原策略。
 ablation_force_oldest_marginalization: 0
-# 仅诊断：1 输出初始化种子和约1Hz局部信息/残差；不是完整后验置信度。
+# 仅诊断：1 输出约 1 Hz 的局部信息代理与残差摘要。
 mechanism_diagnostics: 0
 # 对称削顶阈值：[acc_x,acc_y,acc_z,gyr_x,gyr_y,gyr_z]；下方acc限值是本轮实验候选。
 # 加速度 m/s²，角速度 rad/s；各轴 0 = 未知/禁止削顶分类和恢复。
@@ -43,20 +43,32 @@ imu_clipping_limits: [39.226600646972656,39.226600646972656,39.226600646972656,1
 imu_clipping_excess_prior_scale: 0.5
 
 # ============================================================================
-# 改进二：无结构初始化（官方DRT-L/T + 第三方VI-BA修正移植）
+# 改进二：仅支持单目＋IMU，双目保持关闭
 # ============================================================================
-# 四种模式：DRT-L/T × 有无第三方VI-BA；仅单目+IMU，本双目配置保持0。
-# 独立于扑翼预积分；以下工程候选的来源/单位/范围见README和docs/structureless_initialization.md。
-# 日常仅列5项；其余使用代码默认值，旧版完整配置/高级覆盖仍兼容。
-# 几何/状态/残差门槛与削顶拒绝均未取消；说明见 vins/docs/structureless_initialization.md。
 structureless_initialization: 0
+structureless_init_rest_first: 0 # 单目配置才可启用静转动优先
 structureless_init_drt_mode: 0 # 0=DRT-L松耦合，1=DRT-T紧耦合；不自动切换
 structureless_init_refine: 1 # 0仅所选DRT，1加第三方VI-BA；均需交接验收
 structureless_init_diagnostics: 1 # 0/1，逐尝试留证
 structureless_init_solver_time_s: 0.5 # 秒，>0，仅VI-BA跨轮软预算，不含原版种子
 
 # ============================================================================
-# 回环模块：独立于上面两项改进；需启动loop_fusion_node，或使用统一启动脚本
+# 改进三：滑窗后端（多帧 SVD 深度初值、残差核加权）
+# ============================================================================
+multiframe_svd_enabled: 0 # 3a 仅支持单目＋IMU；双目保持关闭
+
+# 3b 残差核加权：两个类型独立选择 none / huber / cauchy / soft_l1。
+# 启用 3b 后默认 Huber(1/1)（视觉/IMU）。以下备选基于 FWAF 单目＋传统 IMU 实测：
+# Huber(1.35/1)：仅将 visual_loss_scale 改为 1.35；偏重动态精度，静态振翅时曾出现发散。
+# 视觉 Huber(1)＋IMU Soft-L1(1)：仅将 imu_loss_type 改为 "soft_l1"；五条静态录制均保持低漂移，适合兼顾飞行与静态。
+backend_loss_enabled: 0   # 0 保持 IMU 无核、视觉 Huber(1)；1 使用以下设置
+imu_loss_type: "huber"    # 作用于整个白化残差块：传统 15 维，扑翼 27 维；none 表示无 IMU 核
+imu_loss_scale: 1.0       # 白化后整块 IMU 残差的核尺度，>0；none 时忽略
+visual_loss_type: "huber" # 作用于滑窗视觉重投影；none 表示普通最小二乘
+visual_loss_scale: 1.0    # 加权后视觉残差块的核尺度，>0；Huber 时为 δ
+
+# ============================================================================
+# 回环模块：独立运行，需启动 fw_loop_fusion_node
 # ============================================================================
 # 日常仅列8项；检索/几何/图优化细节使用代码默认值，旧完整配置/高级覆盖仍兼容。
 loop_closure_enabled: 0 # 0关闭；1允许回环节点运行；不自动创建进程

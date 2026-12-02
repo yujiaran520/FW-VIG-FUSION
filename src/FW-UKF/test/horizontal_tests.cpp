@@ -1,5 +1,27 @@
 #include <fw_ukf/node/horizontal_filter.h>
 #include <gtest/gtest.h>
+#include <queue>
+
+TEST(HorizontalFusion, ReorderByAcquisitionNanosecondsAndPreferVioAtSameStamp) {
+  std::priority_queue<MeasurementPtr, std::vector<MeasurementPtr>, MeasurementTimeOrder> queue;
+  auto vps = std::make_shared<Measurement>(VPS_SIZE);
+  vps->type = MeasurementTypeVps;
+  vps->stamp_ns = 1700000000000000001LL;
+  auto same_stamp = std::make_shared<Measurement>(2);
+  same_stamp->type = MeasurementTypeVioVelocity;
+  same_stamp->stamp_ns = vps->stamp_ns;
+  auto future_vio = std::make_shared<Measurement>(2);
+  future_vio->type = MeasurementTypeVioVelocity;
+  future_vio->stamp_ns = vps->stamp_ns + 1;
+  queue.push(future_vio);
+  queue.push(vps);
+  queue.push(same_stamp);
+  EXPECT_EQ(queue.top(), same_stamp);
+  queue.pop();
+  EXPECT_EQ(queue.top(), vps);
+  queue.pop();
+  EXPECT_EQ(queue.top(), future_vio);
+}
 
 static Measurement bootstrap(double time = 1.0) {
   Measurement z(STATE_SIZE);

@@ -8,10 +8,24 @@
  *******************************************************/
 
 #include "estimator.h"
+#include "backend_options.h"
 #include "../utility/visualization.h"
 #include <limits>
 #include <iomanip>
 #include <sstream>
+
+namespace {
+std::unique_ptr<ceres::LossFunction> makeLoss(const LossOptions &loss)
+{
+    switch (loss.type) {
+    case LossType::None:   return nullptr;
+    case LossType::Huber:  return std::make_unique<ceres::HuberLoss>(loss.scale);
+    case LossType::Cauchy: return std::make_unique<ceres::CauchyLoss>(loss.scale);
+    case LossType::SoftL1: return std::make_unique<ceres::SoftLOneLoss>(loss.scale);
+    }
+    throw std::logic_error("invalid backend loss type");
+}
+}
 
 FwVinsEstimator::FwVinsEstimator(): f_manager{Rs}
 {
@@ -115,6 +129,8 @@ void FwVinsEstimator::clearState()
 void FwVinsEstimator::setParameter()
 {
     mProcess.lock();
+    imuLoss = backend_options.loss_enabled ? makeLoss(backend_options.imu_loss) : nullptr;
+    visualLoss = makeLoss(backend_options.loss_enabled ? backend_options.visual_loss : LossOptions{});
     for (int i = 0; i < NUM_OF_CAM; i++)
     {
         tic[i] = TIC[i];
@@ -127,6 +143,12 @@ void FwVinsEstimator::setParameter()
     ProjectionOneFrameTwoCamFactor::sqrt_info = FOCAL_LENGTH / 1.5 * Matrix2d::Identity();
     td = TD;
     g = G;
+    if (DEPTH_ADMISSION_DIAGNOSTICS && !depthAdmissionDiagnostics.is_open()) {
+        depthAdmissionDiagnostics.open(OUTPUT_FOLDER + "/depth_admission.csv");
+        if (!depthAdmissionDiagnostics) throw std::runtime_error("cannot open depth diagnostics");
+        depthAdmissionDiagnostics << "image_time,tracked,long_tracks,active,attempts,admitted,fallback,low_angle,geometry_reject,mean_raw_px,mean_derotated_px,margin_old,outliers,speed,ba,bg,build_ms,marg_ms,initial_cost,final_cost,reproj_count,reproj_rms_px,svd_attempts,svd_depth_changes\n"
+                                  << std::setprecision(17);
+    }
     cout << "set g " << g.transpose() << endl;
     if (DIAGNOSTICS && !diagnosticsFile.is_open())
     {
@@ -169,6 +191,11 @@ void FwVinsEstimator::setParameter()
 
 void FwVinsEstimator::changeSensorType(int use_imu, int use_stereo)
 {
+    if ((backend_options.multiframe_svd.enabled && (use_stereo || !use_imu)) ||
+        (!use_imu && backend_options.usesImuLoss())) {
+        ROS_WARN("Sensor switch incompatible with enabled backend options");
+        return;
+    }
     if(structureless::options.enabled && (!use_imu || use_stereo)) {
         ROS_WARN("Structureless initialization requires mono+IMU; sensor switch rejected");
         return;
@@ -670,7 +697,8 @@ bool FwVinsEstimator::processImage(const map<int, vector<pair<int, Eigen::Matrix
 
     if (solver_flag == INITIAL)
     {
-        // monocular + IMU initilization
+        // Research goal 1: monocular metric initialization before the Ceres
+        // sliding window. Failed structureless attempts advance the window.
         if (!STEREO && USE_IMU)
         {
             if (frame_count == WINDOW_SIZE)
@@ -764,7 +792,9 @@ bool FwVinsEstimator::processImage(const map<int, vector<pair<int, Eigen::Matrix
     {
         if(!USE_IMU)
             f_manager.initFramePoseByPnP(frame_count, Ps, Rs, tic, ric);
-        f_manager.triangulate(frame_count, Ps, Rs, tic, ric);
+        if(DELAYED_DEPTH_ADMISSION) f_manager.beginDelayedDepth();
+        // The optional multi-frame SVD changes depth seeds, not admission to BA.
+        f_manager.triangulate(frame_count, Ps, Rs, tic, ric, backend_options.multiframe_svd.enabled);
 
         // optimization
         TicToc t_solve;
@@ -773,6 +803,18 @@ bool FwVinsEstimator::processImage(const map<int, vector<pair<int, Eigen::Matrix
 
         set<int> removeIndex;
         outliersRejection(removeIndex);
+        if (depthAdmissionDiagnostics.is_open()) {
+            const auto &d = f_manager.depthStats;
+            depthAdmissionDiagnostics << header << ',' << f_manager.feature.size() << ',' << f_manager.long_track_num
+                << ',' << f_manager.getFeatureCount() << ',' << d.attempts << ',' << d.admitted << ',' << d.fallback
+                << ',' << d.low_angle << ',' << d.geometry << ',' << (d.attempts ? d.raw_sum/d.attempts : NAN)
+                << ',' << (d.attempts ? d.angle_sum/d.attempts : NAN) << ',' << (marginalization_flag==MARGIN_OLD)
+                << ',' << removeIndex.size() << ',' << Vs[frame_count].norm() << ',' << Bas[frame_count].norm()
+                << ',' << Bgs[frame_count].norm() << ',' << depthBuildMs << ',' << depthMargMs
+                << ',' << depthInitialCost << ',' << depthFinalCost << ',' << depthReprojCount << ','
+                << (depthReprojCount ? FOCAL_LENGTH*std::sqrt(depthReprojSsq/depthReprojCount) : NAN)
+                << ',' << d.svd_attempts << ',' << d.svd_depth_changes << '\n';
+        }
         f_manager.removeOutlier(removeIndex);
         if (! MULTIPLE_THREAD)
         {
@@ -1197,6 +1239,8 @@ void FwVinsEstimator::double2vector()
 
 bool FwVinsEstimator::failureDetection()
 {
+    // Legacy heuristics remain disabled; a published estimate does not certify
+    // convergence or trigger a reset on large drift.
     return false;
     if (f_manager.last_track_num < 2)
     {
@@ -1249,15 +1293,15 @@ void FwVinsEstimator::optimization()
     TicToc t_whole, t_prepare;
     vector2double();
     TicToc flapPreparation;
+    // Research goal 1: the optional periodic/shared-sample IMU model enters
+    // here as joint factors; the baseline below keeps its 15D IMU factor.
     if(flapping::options.enabled && USE_IMU)prepareFlapping();
     const double flapPreparationMs=flapPreparation.toc();
 
-    ceres::Problem problem;
-    ceres::LossFunction *loss_function;
-    //loss_function = NULL;
-    loss_function = new ceres::HuberLoss(1.0);
-    //loss_function = new ceres::CauchyLoss(1.0 / FOCAL_LENGTH);
-    //ceres::LossFunction* loss_function = new ceres::HuberLoss(1.0);
+    // Losses belong to the estimator: solve and marginalization share the same kernels.
+    ceres::Problem::Options problemOptions;
+    problemOptions.loss_function_ownership = ceres::DO_NOT_TAKE_OWNERSHIP;
+    ceres::Problem problem(problemOptions);
     for (int i = 0; i < frame_count + 1; i++)
     {
         ceres::LocalParameterization *local_parameterization = new PoseLocalParameterization();
@@ -1306,7 +1350,7 @@ void FwVinsEstimator::optimization()
             if (pre_integrations[j]->sum_dt > 10.0)
                 continue;
             IMUFactor* imu_factor = new IMUFactor(pre_integrations[j]);
-            problem.AddResidualBlock(imu_factor, NULL, para_Pose[i], para_SpeedBias[i], para_Pose[j], para_SpeedBias[j]);
+            problem.AddResidualBlock(imu_factor, imuLoss.get(), para_Pose[i], para_SpeedBias[i], para_Pose[j], para_SpeedBias[j]);
         }
     }
 
@@ -1315,7 +1359,7 @@ void FwVinsEstimator::optimization()
     for (auto &it_per_id : f_manager.feature)
     {
         it_per_id.used_num = it_per_id.feature_per_frame.size();
-        if (it_per_id.used_num < 4)
+        if (!f_manager.usableForBA(it_per_id))
             continue;
  
         ++feature_index;
@@ -1332,7 +1376,7 @@ void FwVinsEstimator::optimization()
                 Vector3d pts_j = it_per_frame.point;
                 ProjectionTwoFrameOneCamFactor *f_td = new ProjectionTwoFrameOneCamFactor(pts_i, pts_j, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocity,
                                                                  it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td);
-                problem.AddResidualBlock(f_td, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index], para_Td[0]);
+                problem.AddResidualBlock(f_td, visualLoss.get(), para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index], para_Td[0]);
             }
 
             if(STEREO && it_per_frame.is_stereo)
@@ -1342,13 +1386,13 @@ void FwVinsEstimator::optimization()
                 {
                     ProjectionTwoFrameTwoCamFactor *f = new ProjectionTwoFrameTwoCamFactor(pts_i, pts_j_right, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocityRight,
                                                                  it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td);
-                    problem.AddResidualBlock(f, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Ex_Pose[1], para_Feature[feature_index], para_Td[0]);
+                    problem.AddResidualBlock(f, visualLoss.get(), para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Ex_Pose[1], para_Feature[feature_index], para_Td[0]);
                 }
                 else
                 {
                     ProjectionOneFrameTwoCamFactor *f = new ProjectionOneFrameTwoCamFactor(pts_i, pts_j_right, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocityRight,
                                                                  it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td);
-                    problem.AddResidualBlock(f, loss_function, para_Ex_Pose[0], para_Ex_Pose[1], para_Feature[feature_index], para_Td[0]);
+                    problem.AddResidualBlock(f, visualLoss.get(), para_Ex_Pose[0], para_Ex_Pose[1], para_Feature[feature_index], para_Td[0]);
                 }
                
             }
@@ -1380,6 +1424,9 @@ void FwVinsEstimator::optimization()
     ceres::Solver::Summary summary;
     ceres::Solve(options, &problem, &summary);
     const double flapSolverMs=t_solver.toc();
+    if (DEPTH_ADMISSION_DIAGNOSTICS) {
+        depthBuildMs=factorBuildMs; depthInitialCost=summary.initial_cost; depthFinalCost=summary.final_cost;
+    }
     auto writeFlappingDiagnostics=[&](){if(flappingDiagnostics.is_open()) {
         double backlog=0.;size_t queued=0;
         {std::lock_guard<std::mutex>lock(mBuf);if(!accBuf.empty())backlog=std::max(0.,accBuf.back().first-curTime);queued=featureBuf.size();}
@@ -1440,7 +1487,7 @@ void FwVinsEstimator::optimization()
             else if (pre_integrations[1]->sum_dt < 10.0)
             {
                 IMUFactor* imu_factor = new IMUFactor(pre_integrations[1]);
-                ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(imu_factor, NULL,
+                ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(imu_factor, imuLoss.get(),
                                                                            vector<double *>{para_Pose[0], para_SpeedBias[0], para_Pose[1], para_SpeedBias[1]},
                                                                            vector<int>{0, 1});
                 marginalization_info->addResidualBlockInfo(residual_block_info);
@@ -1452,7 +1499,7 @@ void FwVinsEstimator::optimization()
             for (auto &it_per_id : f_manager.feature)
             {
                 it_per_id.used_num = it_per_id.feature_per_frame.size();
-                if (it_per_id.used_num < 4)
+                if (!f_manager.usableForBA(it_per_id))
                     continue;
 
                 ++feature_index;
@@ -1471,7 +1518,7 @@ void FwVinsEstimator::optimization()
                         Vector3d pts_j = it_per_frame.point;
                         ProjectionTwoFrameOneCamFactor *f_td = new ProjectionTwoFrameOneCamFactor(pts_i, pts_j, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocity,
                                                                           it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td);
-                        ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f_td, loss_function,
+                        ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f_td, visualLoss.get(),
                                                                                         vector<double *>{para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index], para_Td[0]},
                                                                                         vector<int>{0, 3});
                         marginalization_info->addResidualBlockInfo(residual_block_info);
@@ -1483,7 +1530,7 @@ void FwVinsEstimator::optimization()
                         {
                             ProjectionTwoFrameTwoCamFactor *f = new ProjectionTwoFrameTwoCamFactor(pts_i, pts_j_right, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocityRight,
                                                                           it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td);
-                            ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f, loss_function,
+                            ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f, visualLoss.get(),
                                                                                            vector<double *>{para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Ex_Pose[1], para_Feature[feature_index], para_Td[0]},
                                                                                            vector<int>{0, 4});
                             marginalization_info->addResidualBlockInfo(residual_block_info);
@@ -1492,7 +1539,7 @@ void FwVinsEstimator::optimization()
                         {
                             ProjectionOneFrameTwoCamFactor *f = new ProjectionOneFrameTwoCamFactor(pts_i, pts_j_right, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocityRight,
                                                                           it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td);
-                            ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f, loss_function,
+                            ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f, visualLoss.get(),
                                                                                            vector<double *>{para_Ex_Pose[0], para_Ex_Pose[1], para_Feature[feature_index], para_Td[0]},
                                                                                            vector<int>{2});
                             marginalization_info->addResidualBlockInfo(residual_block_info);
@@ -1608,6 +1655,7 @@ void FwVinsEstimator::optimization()
     }
     //printf("whole marginalization costs: %f \n", t_whole_marginalization.toc());
     //printf("whole time for ceres: %f \n", t_whole.toc());
+    if (DEPTH_ADMISSION_DIAGNOSTICS) depthMargMs=t_whole_marginalization.toc();
     writeFlappingDiagnostics();
 }
 
@@ -1807,6 +1855,7 @@ double FwVinsEstimator::reprojectionError(Matrix3d &Ri, Vector3d &Pi, Matrix3d &
 
 void FwVinsEstimator::outliersRejection(set<int> &removeIndex)
 {
+    depthReprojCount = 0; depthReprojSsq = 0.;
     //return;
     int feature_index = -1;
     for (auto &it_per_id : f_manager.feature)
@@ -1814,7 +1863,7 @@ void FwVinsEstimator::outliersRejection(set<int> &removeIndex)
         double err = 0;
         int errCnt = 0;
         it_per_id.used_num = it_per_id.feature_per_frame.size();
-        if (it_per_id.used_num < 4)
+        if (!f_manager.usableForBA(it_per_id))
             continue;
         feature_index ++;
         int imu_i = it_per_id.start_frame, imu_j = imu_i - 1;
@@ -1831,6 +1880,7 @@ void FwVinsEstimator::outliersRejection(set<int> &removeIndex)
                                                     depth, pts_i, pts_j);
                 err += tmp_error;
                 errCnt++;
+                if (DEPTH_ADMISSION_DIAGNOSTICS) { ++depthReprojCount; depthReprojSsq += tmp_error*tmp_error; }
                 //printf("tmp_error %f\n", FOCAL_LENGTH / 1.5 * tmp_error);
             }
             // need to rewrite projecton factor.........
