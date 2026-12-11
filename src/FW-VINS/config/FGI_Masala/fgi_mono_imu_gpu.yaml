@@ -46,7 +46,7 @@ estimate_td: 0
 td: 0.0
 flapping_preintegration_enabled: 0
 structureless_initialization: 0 # 0=原SfM，1=改进二（单目＋IMU）
-structureless_init_rest_first: 0 # 0=仅动态；1=先试静态，拒绝后同窗试DRT
+structureless_init_static_fallback: 0 # 动态被拒绝后同次尝试静态锚点
 structureless_init_drt_mode: 0 # 0=DRT-L，1=DRT-T
 structureless_init_refine: 1 # 仅动态分支：1=DRT后接VI-BA
 loop_closure_enabled: 0

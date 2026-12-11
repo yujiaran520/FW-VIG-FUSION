@@ -77,7 +77,7 @@ add_library(fw_vins_lib
     src/initial/initial_ex_rotation.cpp
     src/initial/structureless_options.cpp
     src/initial/structureless_initialization.cpp
-    src/initial/rest_seed.cpp
+    src/initial/static_initializer.cpp
     src/initial/drt_seed.cpp
     src/initial/structureless_condition.cpp
     src/initial/thirdparty_viba.cpp
@@ -116,11 +116,11 @@ install(
 
 if(BUILD_TESTING)
     enable_testing()
-    add_executable(test_rest_initialization tests/test_rest_initialization.cpp)
-    target_compile_options(test_rest_initialization PRIVATE -O1)
-    target_link_libraries(test_rest_initialization fw_vins_lib)
-    ament_target_dependencies(test_rest_initialization rclcpp rcpputils)
-    add_test(NAME rest_initialization COMMAND test_rest_initialization)
+    add_executable(test_static_initialization tests/test_static_initialization.cpp)
+    target_compile_options(test_static_initialization PRIVATE -O1)
+    target_link_libraries(test_static_initialization fw_vins_lib)
+    ament_target_dependencies(test_static_initialization rclcpp rcpputils)
+    add_test(NAME static_initialization COMMAND test_static_initialization)
 
     add_executable(test_multiframe_svd tests/test_multiframe_svd.cpp)
     target_link_libraries(test_multiframe_svd fw_vins_lib)

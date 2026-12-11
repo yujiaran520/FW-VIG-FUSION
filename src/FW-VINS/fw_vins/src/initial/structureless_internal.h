@@ -15,7 +15,7 @@ inline Eigen::Matrix3d crossMatrix(const Eigen::Vector3d &v) {
 }
 inline bool fail(Result &r,const std::string &reason) { r.reason=reason; return false; }
 double columnCondition(Eigen::MatrixXd matrix);
-bool tryRestSeed(const Input &input,const Options &o,Result &candidate);
+bool sampleUsable(const Input &input,const Options &o,const Eigen::Vector3d &acc,const Eigen::Vector3d &gyr);
 bool seed(const Input &input,const Options &o,Preintegrations &pre,Result &r);
 bool refine(const Input &input,const Options &o,Preintegrations &pre,Result &r);
 bool validateHandoff(const Input &input,const Options &o,Result &r);

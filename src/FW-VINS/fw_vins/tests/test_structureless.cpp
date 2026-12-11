@@ -441,18 +441,19 @@ void testEstimatorHandoff(int drt_mode,bool refine) {
         estimator.f_manager.addFeatureCheckParallax(frame,observations,0.);
         if(frame)estimator.pre_integrations[frame]=new IntegrationBase(*fixture.storage[frame-1]);
     }
-    Options controls;controls.enabled=true;controls.diagnostics=false;controls.solver_time_s=5.;
+    Options controls;controls.enabled=true;controls.static_fallback=true;controls.diagnostics=false;controls.solver_time_s=5.;
     controls.drt_mode=drt_mode;controls.refine=refine;
     auto reject=controls;reject.min_tracks=100;options=reject;
     const Eigen::Vector3d before_g=estimator.g;
     const auto before_covariance=estimator.pre_integrations[1]->covariance;
-    check(!estimator.initialStructureless(),"insufficient wrapper input accepted");
+    check(!estimator.initializeMonocularInertial(),"insufficient wrapper input accepted");
     check(estimator.f_manager.feature.size()==80 && (estimator.g-before_g).norm()==0. &&
           (estimator.Ps[0]-Eigen::Vector3d(42.,-7.,3.)).norm()==0. &&
           (estimator.Vs[10]-Eigen::Vector3d(4.,5.,6.)).norm()==0. &&
           (estimator.pre_integrations[1]->covariance-before_covariance).norm()==0.,"rejected wrapper mutated live state");
     options=controls;
-    check(estimator.initialStructureless(),"estimator handoff rejected valid input");
+    check(estimator.initializeMonocularInertial(),"estimator handoff rejected valid input");
+    check(estimator.initializationReason=="accepted","static fallback displaced a successful dynamic result");
     check(estimator.Ps[0].norm()<1e-9 && (estimator.g-G).norm()<1e-8,"handoff frame/gravity alignment failed");
     check(estimator.f_manager.getFeatureCount()>=controls.min_tracks,"handoff lost backend features");
     check((estimator.pre_integrations[1]->linearized_ba-estimator.Bas[0]).norm()<1e-12,"handoff bias repropagation missing");

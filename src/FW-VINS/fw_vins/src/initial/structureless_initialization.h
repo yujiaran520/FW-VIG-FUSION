@@ -16,9 +16,10 @@ class IntegrationBase;
 namespace structureless {
 struct Options {
     bool enabled = false, refine = true, diagnostics = true, reject_clipped_imu = true;
-    bool rest_first = false; // If the static-to-motion seed is rejected, try DRT on this window.
-    double rest_max_motion_px = 2.5, rest_max_acc_std = .55, rest_max_gyr_std = .06;
-    double rest_min_excitation = 1., rest_min_parallax_px = 3., rest_min_baseline_m = .025;
+    bool static_fallback = false; // Try a stationary IMU anchor only after the dynamic attempt fails.
+    double static_window_s = 2., static_max_disparity_px = 10., static_accel_std_thresh = 1.5;
+    double static_seed_max_age_s = 4.;
+    int static_min_tracks = 15;
     int drt_mode = 0; // 0: DRT-L (loosely coupled), 1: DRT-T (tightly coupled)
     int min_tracks = 30, min_pair_tracks = 15;
     int iterations = 1000, relinearizations = 3;
@@ -64,8 +65,9 @@ struct Result {
     // Independent scientific scoring MUST NOT be gated by engineering acceptance.
     bool seed_solved = false, refinement_solved = false;
     std::string stage = "input", reason = "not_started", solver_message;
-    std::string rest_reason; // Empty if disabled or shared input validation failed.
-    double rest_ms = 0.;
+    std::string dynamic_rejection, static_status;
+    double static_ms = 0., static_seed_time = std::numeric_limits<double>::quiet_NaN();
+    int static_valid_depths = 0;
     std::vector<State> states;
     Eigen::Vector3d gravity = Eigen::Vector3d::Zero(); // VINS positive g: p'' = R*f - g
     std::map<int,double> depths; // first camera observation z depth, populated only at handoff
@@ -86,5 +88,7 @@ struct Result {
 };
 
 // All input measurements/preintegrations are immutable. No state is committed on failure.
-Result initialize(const Input &input, const Options &settings);
+class StaticInitializer;
+Result initialize(const Input &input, const Options &settings, StaticInitializer *fallback = nullptr,
+                  const Input *chronological_window = nullptr);
 } // namespace structureless

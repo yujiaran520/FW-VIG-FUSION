@@ -108,6 +108,7 @@ void FwVinsEstimator::clearState()
     sum_of_front = 0;
     frame_count = 0;
     solver_flag = INITIAL;
+    staticInitializer.reset();
     initial_timestamp = 0;
     for(auto &frame:all_image_frame) delete frame.second.pre_integration;
     all_image_frame.clear();
@@ -673,6 +674,20 @@ bool FwVinsEstimator::processImage(const map<int, vector<pair<int, Eigen::Matrix
 
     ImageFrame imageframe(image, header);
     imageframe.pre_integration = tmp_pre_integration;
+    if (solver_flag == INITIAL && USE_IMU && !STEREO && structureless::options.static_fallback) {
+        structureless::StaticInitializer::Features features;
+        for (const auto &entry : image) {
+            for (const auto &observation : entry.second) {
+                if (observation.first == 0) {
+                    const Vector2d pixel = observation.second.segment<2>(3);
+                    if (pixel.allFinite())
+                        features.emplace(entry.first, pixel);
+                    break;
+                }
+            }
+        }
+        staticInitializer.addFrame(header, std::move(features), tmp_pre_integration, structureless::options);
+    }
     all_image_frame.insert(make_pair(header, imageframe));
     tmp_pre_integration = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]};
 
@@ -709,7 +724,7 @@ bool FwVinsEstimator::processImage(const map<int, vector<pair<int, Eigen::Matrix
                     ++initializationAttempt;
                     initializationReason="unclassified";
                     TicToc initializer_timer;
-                    result = structureless::options.enabled ? initialStructureless() : initialStructure();
+                    result = structureless::options.enabled ? initializeMonocularInertial() : initialStructure();
                     const double initializer_ms=initializer_timer.toc();
                     writeInitializationEvent("initializer",result,initializer_ms);
                     initial_timestamp = header;   
@@ -720,6 +735,7 @@ bool FwVinsEstimator::processImage(const map<int, vector<pair<int, Eigen::Matrix
                     optimization();
                     updateLatestStates();
                     solver_flag = NON_LINEAR;
+                    staticInitializer.reset();
                     writeInitializationEvent("handoff",true,handoff_timer.toc());
                     slideWindow();
                     ROS_INFO("Initialization finish!");

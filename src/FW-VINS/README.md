@@ -21,7 +21,7 @@ FWAF-VID 配置默认关闭扑翼预积分、无结构初始化、滑窗后端�
 
 - [FWAF-VID配置](config/FWAF-VID/README.md)
 - [FGI Masala配置](config/FGI_Masala/README.md)
-- [改进二：仅动态 DRT＋VI-BA / 静转动优先、同窗回退 DRT](fw_vins/docs/structureless_initialization.md)
+- [改进二：动态 DRT＋VI-BA，失败后可同次尝试静态锚点](fw_vins/docs/structureless_initialization.md)
 - [扑翼预积分](fw_vins/docs/flapping_preintegration.md)
 - [可选回环](fw_loop_fusion/docs/loop_configuration.md)
 

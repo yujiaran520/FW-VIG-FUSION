@@ -1,21 +1,22 @@
-# 改进二：仅动态初始化 / 静转动优先初始化
+# 改进二：动态优先初始化与可选静态回退
 
 ## 如何选择
 
 仅单目＋IMU可启用，与扑翼预积分独立。下面两项决定走哪条路径：
 
-| `structureless_initialization` | `structureless_init_rest_first` | 每次初始化的行为 |
+| `structureless_initialization` | `structureless_init_static_fallback` | 每次初始化的行为 |
 |---:|---:|---|
-| 0（默认） | 任意 | 原 VINS 初始化；单目＋IMU 走 SfM |
+| 0（默认） | 0 | 原 VINS 初始化；单目＋IMU 走 SfM |
 | 1 | 0（默认） | 只试原改进二的动态 DRT，按配置执行 VI-BA |
-| 1 | 1 | 先试静转动；成功直接交接，拒绝后立即在**同一窗口**试相同的动态分支 |
+| 1 | 1 | 先试原改进二的动态分支；被拒绝后用同一末帧的观测尝试静态锚点和公制交接 |
 
-两分支均被拒绝时不提交任何状态，后续窗口再试；共用的输入检验不通过时两分支都不运行。
-静转动优先不是先等待一段静止时间，也不回退 SfM。旧配置不写 `rest_first`，行为不变。
+两分支均未通过时不提交在线状态，后续窗口仍先试动态。损坏的共用输入不触发回退；
+动态关键帧滞留时，静态分支可在同一末帧上暂存最近的连续关键帧候选；只有通过交接验收后才替换活动窗口。
+旧配置中的 `structureless_init_rest_first: 0` 仍可读取；旧值 `1` 及旧阈值需要迁移，避免静态优先的配置静默变义。
 
 ```yaml
 structureless_initialization: 1   # 启用改进二；主配置默认0
-structureless_init_rest_first: 1  # 可选；改为0即仅动态
+structureless_init_static_fallback: 1  # 可选；改为0即仅动态
 structureless_init_drt_mode: 0    # 0=DRT-L松耦合，1=DRT-T紧耦合
 structureless_init_refine: 1      # 0仅DRT，1加第三方VI-BA修正移植
 ```
@@ -27,7 +28,7 @@ structureless_init_refine: 1      # 0仅DRT，1加第三方VI-BA修正移植
 | DRT-T | 1 | 0 |
 | DRT-T＋VI-BA | 1 | 1 |
 
-`drt_mode` 和 `refine` 只控制动态分支；静态成功不运行 DRT 或 VI-BA。
+`drt_mode` 和 `refine` 只控制动态分支；动态成功时不运行静态分支。
 `refine=0`真正不调用Ceres联合求解，但仍执行几何、残差、条件和后端深度验收。
 L/T由配置预先确定，不因拒绝自动换另一种，不回退SfM，不按GT选解。
 
@@ -70,29 +71,28 @@ L/T由配置预先确定，不因拒绝自动换另一种，不回退SfM，不�
    P/R/V使用相同重力/yaw变换；bias保持body系；在线预积分按每帧bias重建。
    原有有结构后端、滑窗、特征管理和扑翼状态交接保持一致；失败不提交任何在线状态。
 
-## 静转动分支与可调阈值
+## 静态锚点回退
 
-沿用已验证的 FW-VINS 静转动候选：在当前滑窗中取最接近时间中点的图像作为分界。
-旧段仅在视觉和 IMU 都足够安静时才施加零速约束，用平均角速度估计陀螺偏置，
-用平均比力估计重力方向及沿重力的加计偏置。新段必须出现惯性激励；
-从零速锚点传播后，还须通过去旋转视差、位移以及与动态分支共用的状态和深度验收。
-任何一项失败都丢弃整个静态候选，不把其偏置、深度或位姿带入 DRT。
+借鉴 OpenVINS 将静止 IMU 种子与公制后端交接分开的做法。静态回退保留按时间排列的图像观测和相邻 IMU 区间，
+不受动态窗口隔帧移除影响。旧、新半窗分别统计同一轨迹首末像素距离的均值，以及加速度向量的样本离散度；
+图像与惯性判据均通过时，旧半窗末帧作为零速锚点。旧半窗的 IMU 均值给出重力方向、陀螺偏置及沿重力的加计偏置。
 
-日常 YAML 省略下列六项，直接使用代码默认值。实验需要时可在覆盖文件中单独指定，
+静态种子先在回退分支内保存。只在当前滑窗关键帧均可由锚点解释或传播，并通过状态、正深度和重投影验收后交接；
+种子未交接不算 VIO 成功，也不供动态分支使用。不补造默认深度，也不对启动后的振翅强制零速。
+
+日常 YAML 省略下列参数，直接使用代码默认值。实验需要时可在覆盖文件中单独指定，
 键名加 `structureless_init_` 前缀，值须有限且大于 0。
 
 | 键 | 默认 | 判据 |
 |---|---:|---|
-| `rest_max_motion_px` | 2.5 px | 旧段每条长轨迹相对首观测的最大位移，取中位数，不能超过此值 |
-| `rest_max_acc_std` | 0.55 m/s² | 旧段加速度向量的时间加权离散度上限 |
-| `rest_max_gyr_std` | 0.06 rad/s | 旧段角速度向量的时间加权离散度上限 |
-| `rest_min_excitation` | 1.0 m/s² | 新段加速度离散度、新旧段加速度均值差的模，至少一项达到此值 |
-| `rest_min_parallax_px` | 3.0 px | 新段轨迹去旋转后的位移中位数下限 |
-| `rest_min_baseline_m` | 0.025 m | 从零速锚点传播至最新帧的位移下限 |
+| `static_window_s` | 2.0 s | 连续图像检测窗口，按时间分成两半 |
+| `static_max_disparity_px` | 10 px | 旧半窗平均位移不超过此值，新半窗须超过 |
+| `static_accel_std_thresh` | 1.5 m/s² | 旧半窗加速度离散度上限、新半窗下限 |
+| `static_min_tracks` | 15 | 每半窗至少能计算此数量的轨迹首末像素位移 |
+| `static_seed_max_age_s` | 4.0 s | 自零速锚点起的候选有效期 |
 
-其余保护沿用原验证实现：旧段 0.35–1.5 s、新段至少 0.25 s；IMU 单个采样间隔不超过
-65 ms；每半窗至少 15 条覆盖该段一半时长的轨迹；旧段平均角速度模不超过 0.12 rad/s，
-平均比力模与重力模之差不超过 0.55 m/s²。配置覆盖和 YAML 共用同一组键，每次读取都从默认值开始。
+保留 IMU 连续性、削顶和重力模检查：单个 IMU 采样间隔不超过 65 ms，旧段平均角速度模不超过
+0.12 rad/s，平均比力模与重力模之差不超过 0.55 m/s²。配置覆盖与 YAML 共用同一组键。
 
 ### 削顶检查的暂存边界
 
@@ -148,9 +148,9 @@ ros2 run fw_vins fw_vins_node /absolute/path/config.yaml
 更新代码后重建 `fw_vins`。建议使用 `python3 -m fw_vig_fusion.fw_vins_launcher` 隔离运行输出，
 可用 `--vins-binary` 指定节点，并用 `--override` 显式覆盖模块参数；输出目录必须新建或为空。
 
-`initialization_diagnostics.csv` 的 `rest_reason` 为空表示本窗未尝试静态；
-`static_accepted` 表示真正静态交接；其余值为静态首个拒绝原因，同行 `stage/reason` 是随后 DRT 的结果。
-`rest_ms` 为静态分支耗时，已含在 `total_ms` 中。静态交接时 `seed_backend=static_imu`、
+`initialization_diagnostics.csv` 中 `static_status` 为空表示本次未尝试静态回退；
+`dynamic_rejection` 记录先运行的动态分支拒绝原因。`static_seed_time` 和 `static_valid_depths` 分别记录锚点和
+通过验收的深度数；`static_accepted` 才表示可交接。`static_ms` 已含在 `total_ms` 中。静态交接时 `seed_backend=static_imu`、
 `refinement_backend=none`，`initialization_events.csv` 的交接原因也为 `static_accepted`。
 动态路径记录 `seed_backend=official_drt_l|official_drt_t`、`refinement_backend=burhan_viba_port|none`、
 `drt_mode`、`native_converged`、`solver_termination`，保留seed/refinement/total分项计时。
@@ -164,6 +164,6 @@ native_converged仅指最后Ceres轮CONVERGENCE；生产交接允许预算内可
 
 ## 验证边界
 
-当前 `rest_initialization` 回归覆盖静转动交接、同窗 DRT 回退、共用输入拒绝及配置兼容。
+`static_initialization` 回归覆盖动态优先、静态锚点、深度不足时延后交接、共用输入拒绝及配置兼容。
 动态分支的四模式、残差／雅可比和白化验证见 [移植说明](../third_party/structureless_vi_ba/PORTING.md)。
 数值测试通过不代表 EuRoC 或扑翼在线可靠性认证。

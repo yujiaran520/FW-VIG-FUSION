@@ -44,7 +44,7 @@ imu_clipping_excess_prior_scale: 0.5
 # 改进二：仅支持单目＋IMU，双目保持关闭
 # ============================================================================
 structureless_initialization: 0
-structureless_init_rest_first: 0 # 单目配置才可启用静转动优先
+structureless_init_static_fallback: 0 # 静态回退仅支持单目＋IMU
 structureless_init_drt_mode: 0 # 0=DRT-L松耦合，1=DRT-T紧耦合；不自动切换
 structureless_init_refine: 1 # 0仅所选DRT，1加第三方VI-BA；均需交接验收
 structureless_init_diagnostics: 1 # 0/1，逐尝试留证

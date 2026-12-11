@@ -29,9 +29,9 @@ python3 -m fw_vig_fusion.fw_vins_launcher \
   频率候选不是机械翼频认证，IMU 无法独立区分真实周期运动与扰动。
   完整模型和参数见 [扑翼预积分](../../fw_vins/docs/flapping_preintegration.md)。
 - 改进二 `structureless_initialization`：0 保留原初始化，1 启用，仅支持单目＋IMU。
-  `structureless_init_rest_first: 0` 保留仅动态；设 1 时先试静转动，拒绝后同窗试动态，
+  `structureless_init_static_fallback: 0` 保留仅动态；设 1 时动态被拒绝后同次尝试静态锚点，
   两者都失败则等下一窗，不回退 SfM。`structureless_init_drt_mode` 和 `structureless_init_refine`
-  仅选择动态分支的 DRT-L/T 和 VI-BA。静转动阈值使用代码默认值，见
+  仅选择动态分支的 DRT-L/T 和 VI-BA。静态回退阈值使用代码默认值，见
   [初始化说明](../../fw_vins/docs/structureless_initialization.md)。
 - `loop_closure_enabled`：统一启动入口据此创建回环进程；仅运行 VINS 不会自动启用回环。
   词袋、BRIEF 模式路径和话题前缀必须匹配部署，GPU 开关与 VIO 前端独立；见

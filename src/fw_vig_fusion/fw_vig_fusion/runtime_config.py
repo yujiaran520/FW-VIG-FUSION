@@ -25,8 +25,8 @@ OPTION_KEYS |= {"structureless_initialization"} | {
         "min_condition_ratio", "max_visual_rms", "max_imu_rms", "min_depth_fraction", "max_speed_mps",
         "max_acc_bias", "max_gyr_bias", "max_acc_bias_step", "max_gyr_bias_step",
         "function_tolerance", "gradient_tolerance", "parameter_tolerance",
-        "rest_first", "rest_max_motion_px", "rest_max_acc_std", "rest_max_gyr_std",
-        "rest_min_excitation", "rest_min_parallax_px", "rest_min_baseline_m",
+        "static_fallback", "static_window_s", "static_max_disparity_px", "static_accel_std_thresh",
+        "static_seed_max_age_s", "static_min_tracks",
     )
 }
 KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):")

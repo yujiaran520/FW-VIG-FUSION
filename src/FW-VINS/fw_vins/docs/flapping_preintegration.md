@@ -6,7 +6,7 @@
 配置与适用边界见 [FWAF-VID说明](../../config/FWAF-VID/README.md)。
 
 另有独立、默认关闭的单目+IMU初始化候选：`structureless_initialization=1`选择官方DRT-L/T
-及可选第三方VI-BA修正移植，也可先尝试静转动初始化；开关与扑翼预积分独立。
+及可选第三方VI-BA修正移植，动态被拒绝后可再尝试静态锚点；开关与扑翼预积分独立。
 来源、选项、拒绝和交接规则见 [无结构初始化说明](structureless_initialization.md)。
 该初始化暂不联合估计周期系数或削顶潜变量，尚未完成扑翼数据精度/成功率验收。
 

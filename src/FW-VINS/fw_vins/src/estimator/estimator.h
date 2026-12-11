@@ -31,7 +31,7 @@
 #include "../initial/initial_sfm.h"
 #include "../initial/initial_alignment.h"
 #include "../initial/initial_ex_rotation.h"
-#include "../initial/structureless_initialization.h"
+#include "../initial/static_initializer.h"
 #include "../factor/imu_factor.h"
 #include "../factor/flapping_factor.h"
 #include "../factor/pose_local_parameterization.h"
@@ -66,7 +66,7 @@ class FwVinsEstimator
     // internal
     void clearState();
     bool initialStructure();
-    bool initialStructureless();
+    bool initializeMonocularInertial();
     bool visualInitialAlign();
     bool relativePose(Matrix3d &relative_R, Vector3d &relative_T, int &l);
     void slideWindow();
@@ -106,6 +106,8 @@ class FwVinsEstimator
         INITIAL,
         NON_LINEAR
     };
+
+    structureless::StaticInitializer staticInitializer;
 
     enum MarginalizationFlag
     {

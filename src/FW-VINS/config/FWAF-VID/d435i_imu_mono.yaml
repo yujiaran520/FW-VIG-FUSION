@@ -43,10 +43,10 @@ imu_clipping_limits: [39.226600646972656,39.226600646972656,39.226600646972656,1
 imu_clipping_excess_prior_scale: 0.5
 
 # ============================================================================
-# 改进二：单目＋IMU初始化（仅动态 / 静转动优先）
+# 改进二：单目＋IMU初始化（动态优先 / 可选静态回退）
 # ============================================================================
 structureless_initialization: 0 # 0=原SfM，1=改进二
-structureless_init_rest_first: 0 # 0=仅动态；1=先试静态，拒绝后同窗试DRT
+structureless_init_static_fallback: 0 # 动态被拒绝后同次尝试静态锚点
 structureless_init_drt_mode: 0 # 0=DRT-L松耦合，1=DRT-T紧耦合；不自动切换
 structureless_init_refine: 1 # 0仅所选DRT，1加第三方VI-BA；均需交接验收
 structureless_init_diagnostics: 1 # 启用本初始化时逐次记录接受/拒绝原因
