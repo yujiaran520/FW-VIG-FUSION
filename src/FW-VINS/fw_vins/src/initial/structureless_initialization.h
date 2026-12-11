@@ -16,7 +16,7 @@ class IntegrationBase;
 namespace structureless {
 struct Options {
     bool enabled = false, refine = true, diagnostics = true, reject_clipped_imu = true;
-    bool static_fallback = false; // Try a stationary IMU anchor only after the dynamic attempt fails.
+    bool static_fallback = true; // Used when enabled, only after the dynamic attempt fails.
     double static_window_s = 2., static_max_disparity_px = 10., static_accel_std_thresh = 1.5;
     double static_seed_max_age_s = 4.;
     int static_min_tracks = 15;

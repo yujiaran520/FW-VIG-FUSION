@@ -1,4 +1,4 @@
-# 改进二：动态优先初始化与可选静态回退
+# 改进二：动态优先初始化与静态回退
 
 ## 如何选择
 
@@ -6,17 +6,19 @@
 
 | `structureless_initialization` | `structureless_init_static_fallback` | 每次初始化的行为 |
 |---:|---:|---|
-| 0（默认） | 0 | 原 VINS 初始化；单目＋IMU 走 SfM |
-| 1 | 0（默认） | 只试原改进二的动态 DRT，按配置执行 VI-BA |
-| 1 | 1 | 先试原改进二的动态分支；被拒绝后用同一末帧的观测尝试静态锚点和公制交接 |
+| 0（默认） | 不生效 | 原 VINS 初始化；单目＋IMU 走 SfM |
+| 1 | 0 | 只试原改进二的动态 DRT，按配置执行 VI-BA |
+| 1 | 1（默认） | 先试原改进二的动态分支；被拒绝后用同一末帧的观测尝试静态锚点和公制交接 |
 
 两分支均未通过时不提交在线状态，后续窗口仍先试动态。损坏的共用输入不触发回退；
 动态关键帧滞留时，静态分支可在同一末帧上暂存最近的连续关键帧候选；只有通过交接验收后才替换活动窗口。
-旧配置中的 `structureless_init_rest_first: 0` 仍可读取；旧值 `1` 及旧阈值需要迁移，避免静态优先的配置静默变义。
+旧配置若只有 `structureless_init_rest_first: 0`，继续使用仅动态模式。迁移时用
+`structureless_init_static_fallback: 0` 保留该行为，或设 `1` 使用新策略。
+若旧值为 `1`，需移除旧开关及旧阈值，再用新开关；新策略没有静态优先模式。
 
 ```yaml
 structureless_initialization: 1   # 启用改进二；主配置默认0
-structureless_init_static_fallback: 1  # 可选；改为0即仅动态
+structureless_init_static_fallback: 1  # 可省略，默认1；改为0即仅动态
 structureless_init_drt_mode: 0    # 0=DRT-L松耦合，1=DRT-T紧耦合
 structureless_init_refine: 1      # 0仅DRT，1加第三方VI-BA修正移植
 ```
@@ -166,4 +168,4 @@ native_converged仅指最后Ceres轮CONVERGENCE；生产交接允许预算内可
 
 `static_initialization` 回归覆盖动态优先、静态锚点、深度不足时延后交接、共用输入拒绝及配置兼容。
 动态分支的四模式、残差／雅可比和白化验证见 [移植说明](../third_party/structureless_vi_ba/PORTING.md)。
-数值测试通过不代表 EuRoC 或扑翼在线可靠性认证。
+FWAF-VID 三项改进全开时的静态回退结果和历史对照见 [v0.4 发布说明](../../../../docs/v0.4.md#实验与验证范围)。

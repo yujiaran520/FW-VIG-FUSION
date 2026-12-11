@@ -64,7 +64,7 @@ td: 0.0
 # No flapping hardware assumptions, mono-only initialization or loop closure.
 flapping_preintegration_enabled: 0
 structureless_initialization: 0
-structureless_init_static_fallback: 0 # 静态回退仅支持单目＋IMU
+structureless_init_static_fallback: 1 # 双目不使用改进二，此参数不生效
 loop_closure_enabled: 0
 load_previous_pose_graph: 0
 save_image: 0

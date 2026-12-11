@@ -16,7 +16,7 @@ void Options::validate() const {
     if(max_span_s<min_span_s || min_condition_ratio>=1. || min_depth_fraction>1. ||
        min_tracks<3 || min_pair_tracks<3 || min_pair_tracks>min_tracks ||
         (drt_mode!=0 && drt_mode!=1) ||
-        iterations<1 || iterations>1000 || static_min_tracks<3 || (static_fallback && !enabled) ||
+        iterations<1 || iterations>1000 || static_min_tracks<3 ||
        relinearizations<1 || relinearizations>10)
         throw std::runtime_error("invalid structureless initialization range/dependency");
 }
@@ -66,7 +66,9 @@ void readOptions(const cv::FileStorage &fs) {
     if(flag("structureless_init_rest_first",false))
         throw std::runtime_error("structureless_init_rest_first was removed; use structureless_init_static_fallback "
                                  "for the new dynamic-first policy");
-    o.static_fallback=flag("structureless_init_static_fallback",o.static_fallback);
+    // Old configurations that explicitly selected dynamic-only retain that policy.
+    o.static_fallback=flag("structureless_init_static_fallback",
+                           fs["structureless_init_rest_first"].empty() && o.static_fallback);
     o.refine=flag("structureless_init_refine",o.refine);
     o.diagnostics=flag("structureless_init_diagnostics",o.diagnostics);
     o.reject_clipped_imu=flag("structureless_init_reject_clipped_imu",o.reject_clipped_imu);

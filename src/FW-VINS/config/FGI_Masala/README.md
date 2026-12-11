@@ -19,6 +19,8 @@ Cite George et al., *Drones* 2023, 7(1), 36, https://doi.org/10.3390/drones70100
 - Gravity magnitude9.81 is a conventional initial setting, not a local measurement.
 - Flapping preintegration, structureless initialization, multi-frame SVD, custom
   sliding-window losses and loop closure are disabled by the presets or code defaults.
+  When structureless initialization is enabled in the monocular preset, dynamic
+  initialization runs first, with static fallback enabled by default.
 - `fgi_stereo_imu.yaml` writes to `results/FGI_Masala/60_2/vins`; the integrated
   `fgi_mono_imu_gpu.yaml` uses `results/FGI_Masala/60_2/vins_mono_gpu`.
   The fusion viewer resolves the latter under its isolated VINS working directory.

@@ -17,11 +17,11 @@ python3 -m fw_vig_fusion.fw_vins_launcher \
 话题默认与 `config/kitti_odom/` 相同（`/leftImage`、`/rightImage`）。
 
 FWAF-VID 配置默认关闭扑翼预积分、无结构初始化、滑窗后端改进（3a 多帧 SVD 深度初值、
-3b 残差核加权）和回环。配置与原理见：
+3b 残差核加权）和回环。单目＋IMU 启用无结构初始化后，动态失败才尝试默认开启的静态回退。配置与原理见：
 
 - [FWAF-VID配置](config/FWAF-VID/README.md)
 - [FGI Masala配置](config/FGI_Masala/README.md)
-- [改进二：动态 DRT＋VI-BA，失败后可同次尝试静态锚点](fw_vins/docs/structureless_initialization.md)
+- [改进二：动态 DRT／可选 VI-BA，失败后同次尝试静态回退](fw_vins/docs/structureless_initialization.md)
 - [扑翼预积分](fw_vins/docs/flapping_preintegration.md)
 - [可选回环](fw_loop_fusion/docs/loop_configuration.md)
 

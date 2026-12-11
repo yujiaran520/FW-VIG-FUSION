@@ -5,3 +5,4 @@ flapping_preintegration_enabled: 0
 mechanism_diagnostics: 1
 multiframe_svd_enabled: 0
 structureless_initialization: 1
+structureless_init_static_fallback: 0

@@ -15,16 +15,18 @@ static Options config(const std::string &yaml, bool enable_dynamic = true) {
 }
 
 int main() {
-    const auto hybrid = config("structureless_init_static_fallback: 1\n");
-    const auto dynamic = config("structureless_init_rest_first: 0\n");
-    if (!hybrid.static_fallback || dynamic.static_fallback || hybrid.static_window_s != 2.)
+    const auto hybrid = config("");
+    const auto dynamic = config("structureless_init_static_fallback: 0\n");
+    const auto disabled = config("structureless_init_static_fallback: 1\n", false);
+    if (!hybrid.static_fallback || dynamic.static_fallback || hybrid.static_window_s != 2. ||
+        disabled.enabled || !disabled.static_fallback ||
+        config("structureless_init_rest_first: 0\n").static_fallback ||
+        !config("structureless_init_rest_first: 0\nstructureless_init_static_fallback: 1\n").static_fallback)
         return 1;
     for (const auto &invalid : {"structureless_init_static_fallback: 2\n", "structureless_init_rest_first: 1\n",
                                 "structureless_init_static_window_s: -1\n"}) {
         try { config(invalid); return 2; } catch (const std::runtime_error &) {}
     }
-    try { config("structureless_init_static_fallback: 1\n", false); return 2; }
-    catch (const std::runtime_error &) {}
 
     Input in;
     in.focal_length = 400.;
@@ -70,7 +72,9 @@ int main() {
         stationary.addFrame(in.times[i], std::move(unchanged), i ? pre[i-1].get() : nullptr, hybrid);
     }
     const auto off = initialize(in, dynamic, &history);
-    if (off.success || off.reason != "insufficient_adjacent_matches" || !off.static_status.empty())
+    const auto module_off = initialize(in, disabled, &history);
+    if (off.success || off.reason != "insufficient_adjacent_matches" || !off.static_status.empty() ||
+        module_off.success || !module_off.static_status.empty())
         return 3;
 
     Input no_depths = in;

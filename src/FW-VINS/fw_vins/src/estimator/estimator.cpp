@@ -674,7 +674,8 @@ bool FwVinsEstimator::processImage(const map<int, vector<pair<int, Eigen::Matrix
 
     ImageFrame imageframe(image, header);
     imageframe.pre_integration = tmp_pre_integration;
-    if (solver_flag == INITIAL && USE_IMU && !STEREO && structureless::options.static_fallback) {
+    if (solver_flag == INITIAL && USE_IMU && !STEREO &&
+        structureless::options.enabled && structureless::options.static_fallback) {
         structureless::StaticInitializer::Features features;
         for (const auto &entry : image) {
             for (const auto &observation : entry.second) {

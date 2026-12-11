@@ -124,7 +124,7 @@ static Result initializeDynamic(const Input &in,const Options &o) {
 
 Result initialize(const Input &in, const Options &o, StaticInitializer *fallback, const Input *chronological_window) {
     auto dynamic = initializeDynamic(in, o);
-    if (dynamic.success || !o.static_fallback || !fallback ||
+    if (dynamic.success || !o.enabled || !o.static_fallback || !fallback ||
         (dynamic.stage == "input" && dynamic.reason != "window_span_outside_bounds"))
         return dynamic;
 

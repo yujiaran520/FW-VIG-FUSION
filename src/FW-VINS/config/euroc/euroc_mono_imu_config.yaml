@@ -7,7 +7,7 @@ num_of_cam: 1
 
 # 改进二：单目＋IMU初始化
 structureless_initialization: 0 # 0=原SfM，1=改进二
-structureless_init_static_fallback: 0 # 动态被拒绝后同次尝试静态锚点
+structureless_init_static_fallback: 1 # 改进二开启时，动态被拒绝后同次尝试静态锚点
 structureless_init_drt_mode: 0 # 0=DRT-L松耦合，1=DRT-T紧耦合；与refine组成四种模式
 structureless_init_refine: 1 # 仅动态分支：1=DRT后接VI-BA
 structureless_init_diagnostics: 1
